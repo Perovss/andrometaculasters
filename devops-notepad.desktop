@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Andrometaculasters
+GenericName=Текстовый блокнот с вкладками
+Comment=Буфер текста с вкладками для DevOps-задач
+Exec=/usr/bin/env python3 /home/serge/site/андрометакулястры/devops-notepad.py
+Icon=accessories-text-editor
+Terminal=false
+Categories=Development;Utility;TextEditor;
+StartupNotify=true
