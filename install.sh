@@ -1,68 +1,191 @@
 #!/usr/bin/env bash
-# Установка приложения в домашний каталог пользователя.
+# Установка Andrometaculasters в домашний каталог пользователя.
+# Поддерживает Linux и macOS. Для Windows используйте install.ps1.
+#
 # Ключи:
-#   --autostart   запускать вместе с сессией Ubuntu
-#   --hotkey      повесить горячую клавишу Ctrl+Alt+N на запуск
+#   --autostart   запускать вместе с сессией (Linux: autostart, macOS: LaunchAgent)
+#   --hotkey      повесить Ctrl+Alt+N на запуск (только Linux/GNOME)
+#   --no-deps     не устанавливать Python-зависимости (venv должен уже быть)
+#   --help        показать эту справку
 set -euo pipefail
 
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BIN_DIR="$HOME/.local/bin"
+OS="$(uname -s)"
+
+usage() {
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+AUTOSTART=0
+HOTKEY=0
+NO_DEPS=0
+for arg in "$@"; do
+    case "$arg" in
+        --autostart) AUTOSTART=1 ;;
+        --hotkey) HOTKEY=1 ;;
+        --no-deps) NO_DEPS=1 ;;
+        --help|-h) usage; exit 0 ;;
+        *) echo "Неизвестный ключ: $arg" >&2; usage; exit 2 ;;
+    esac
+done
+
+PYTHON="${PYTHON:-python3}"
+if ! command -v "$PYTHON" >/dev/null 2>&1; then
+    echo "Не найден Python 3. Установите Python 3.9+ и повторите." >&2
+    exit 1
+fi
+
+if [[ "$OS" == "Darwin" ]]; then
+    DATA_DIR="$HOME/Library/Application Support/andrometaculasters"
+    BIN_DIR="$HOME/.local/bin"
+else
+    DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/andrometaculasters"
+    BIN_DIR="$HOME/.local/bin"
+fi
+VENV_DIR="$DATA_DIR/venv"
 APPS_DIR="$HOME/.local/share/applications"
 AUTOSTART_DIR="$HOME/.config/autostart"
-DESKTOP_DIR="$HOME/Desktop"
 
-mkdir -p "$BIN_DIR" "$APPS_DIR"
-install -m 755 "$SOURCE_DIR/devops-notepad.py" "$BIN_DIR/devops-notepad"
-sed "s|^Exec=.*|Exec=$BIN_DIR/devops-notepad|" \
-    "$SOURCE_DIR/devops-notepad.desktop" > "$APPS_DIR/devops-notepad.desktop"
+mkdir -p "$DATA_DIR" "$BIN_DIR"
 
-# --- ярлык на рабочем столе ---
-if [[ -d "$DESKTOP_DIR" ]]; then
-    cp "$APPS_DIR/devops-notepad.desktop" "$DESKTOP_DIR/devops-notepad.desktop"
-    chmod +x "$DESKTOP_DIR/devops-notepad.desktop"
-    echo "Ярлык на рабочем столе: $DESKTOP_DIR/devops-notepad.desktop"
-fi
-
-# --- горячая клавиша Ctrl+Alt+N (GNOME) ---
-if [[ "${1:-}" == "--hotkey" || "${2:-}" == "--hotkey" ]]; then
-    if command -v gsettings >/dev/null 2>&1; then
-        KB_PATH="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
-        CURRENT=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings 2>/dev/null || echo "[]")
-        # ищем свободный слот custom0..custom9
-        SLOT=""
-        for i in $(seq 0 9); do
-            PATH_C="${KB_PATH}/custom${i}/"
-            if ! gsettings get "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:${PATH_C}" name >/dev/null 2>&1; then
-                SLOT="$PATH_C"
-                break
-            fi
-        done
-        if [[ -z "$SLOT" ]]; then
-            echo "Внимание: все слоты горячих клавиш заняты (custom0..custom9)"
-        else
-            # добавляем слот в список, если его там нет
-            if echo "$CURRENT" | grep -q "$SLOT"; then
-                :
-            else
-                NEW_LIST=$(echo "$CURRENT" | sed "s/\]$/, '${SLOT}']/")
-                gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "$NEW_LIST"
-            fi
-            gsettings set "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:${SLOT}" name "Andrometaculasters"
-            gsettings set "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:${SLOT}" command "$BIN_DIR/devops-notepad"
-            gsettings set "org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:${SLOT}" binding "<Control><Alt>n"
-            echo "Горячая клавиша установлена: Ctrl+Alt+N → запуск Andrometaculasters"
+# --- виртуальное окружение и зависимости -----------------------------------
+if [[ "$NO_DEPS" -eq 0 ]]; then
+    if [[ ! -x "$VENV_DIR/bin/python" ]]; then
+        echo "Создаю виртуальное окружение: $VENV_DIR"
+        if ! "$PYTHON" -m venv "$VENV_DIR"; then
+            echo "Не удалось создать venv. В Ubuntu установите: sudo apt install python3-venv" >&2
+            exit 1
         fi
-    else
-        echo "Внимание: gsettings не найден, горячую клавишу не настроить"
     fi
+    "$VENV_DIR/bin/python" -m pip install --upgrade pip >/dev/null
+    echo "Устанавливаю зависимости (PySide6, Pygments, markdown)…"
+    "$VENV_DIR/bin/pip" install -r "$SOURCE_DIR/requirements.txt"
 fi
 
-if [[ "${1:-}" == "--autostart" || "${2:-}" == "--autostart" ]]; then
-    mkdir -p "$AUTOSTART_DIR"
-    cp "$APPS_DIR/devops-notepad.desktop" "$AUTOSTART_DIR/devops-notepad.desktop"
-    echo "Автозапуск включён: $AUTOSTART_DIR/devops-notepad.desktop"
+if [[ ! -x "$VENV_DIR/bin/python" ]]; then
+    echo "Виртуальное окружение не найдено: $VENV_DIR" >&2
+    echo "Запустите установку без --no-deps." >&2
+    exit 1
 fi
 
-update-desktop-database "$APPS_DIR" 2>/dev/null || true
-echo "Готово. Запуск: $BIN_DIR/devops-notepad"
-echo "Ярлык приложения: $APPS_DIR/devops-notepad.desktop"
+install -m 644 "$SOURCE_DIR/devops-notepad.py" "$DATA_DIR/devops-notepad.py"
+
+# --- запускатор -------------------------------------------------------------
+LAUNCHER="$BIN_DIR/andrometaculasters"
+cat > "$LAUNCHER" <<EOF
+#!/usr/bin/env bash
+exec "$VENV_DIR/bin/python" "$DATA_DIR/devops-notepad.py" "\$@"
+EOF
+chmod +x "$LAUNCHER"
+echo "Запускатор: $LAUNCHER"
+
+# --- Linux: меню, рабочий стол, автозапуск, горячая клавиша -----------------
+if [[ "$OS" == "Linux" ]]; then
+    mkdir -p "$APPS_DIR"
+    sed "s|^Exec=.*|Exec=$LAUNCHER|" \
+        "$SOURCE_DIR/devops-notepad.desktop" > "$APPS_DIR/devops-notepad.desktop"
+    echo "Ярлык в меню: $APPS_DIR/devops-notepad.desktop"
+
+    DESKTOP_DIR="$HOME/Desktop"
+    if [[ -d "$DESKTOP_DIR" ]]; then
+        cp "$APPS_DIR/devops-notepad.desktop" "$DESKTOP_DIR/devops-notepad.desktop"
+        chmod +x "$DESKTOP_DIR/devops-notepad.desktop"
+        echo "Ярлык на рабочем столе: $DESKTOP_DIR/devops-notepad.desktop"
+    fi
+
+    if [[ "$AUTOSTART" -eq 1 ]]; then
+        mkdir -p "$AUTOSTART_DIR"
+        sed "s|^Exec=.*|Exec=$LAUNCHER|" \
+            "$SOURCE_DIR/devops-notepad.desktop" > "$AUTOSTART_DIR/devops-notepad.desktop"
+        echo "Автозапуск: $AUTOSTART_DIR/devops-notepad.desktop"
+    fi
+
+    if [[ "$HOTKEY" -eq 1 ]]; then
+        if command -v gsettings >/dev/null 2>&1; then
+            KEY_PATH="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/andrometaculasters/"
+            CURRENT="$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings 2>/dev/null || echo '@as []')"
+            if [[ "$CURRENT" != *"$KEY_PATH"* ]]; then
+                if [[ "$CURRENT" == "@as []" || "$CURRENT" == "[]" ]]; then
+                    NEW="['$KEY_PATH']"
+                else
+                    NEW="${CURRENT%]}, '$KEY_PATH']"
+                fi
+                gsettings set org.gnome.settings-daemon.plugins.media-keys \
+                    custom-keybindings "$NEW"
+            fi
+            SCHEMA="org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$KEY_PATH"
+            gsettings set "$SCHEMA" name 'Andrometaculasters'
+            gsettings set "$SCHEMA" command "$LAUNCHER"
+            gsettings set "$SCHEMA" binding '<Control><Alt>n'
+            echo "Горячая клавиша установлена: Ctrl+Alt+N → запуск Andrometaculasters"
+        else
+            echo "gsettings не найден — горячую клавишу нужно назначить вручную." >&2
+        fi
+    fi
+
+    echo
+    echo "Готово. Запуск: $LAUNCHER"
+    echo "Если ~/.local/bin не в PATH, добавьте его в ~/.profile."
+    exit 0
+fi
+
+# --- macOS: .app-обёртка и автозапуск ---------------------------------------
+if [[ "$OS" == "Darwin" ]]; then
+    APP_BUNDLE="$HOME/Applications/Andrometaculasters.app"
+    mkdir -p "$APP_BUNDLE/Contents/MacOS"
+    cat > "$APP_BUNDLE/Contents/MacOS/Andrometaculasters" <<EOF
+#!/usr/bin/env bash
+exec "$VENV_DIR/bin/python" "$DATA_DIR/devops-notepad.py" "\$@"
+EOF
+    chmod +x "$APP_BUNDLE/Contents/MacOS/Andrometaculasters"
+    cat > "$APP_BUNDLE/Contents/Info.plist" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+ "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>Andrometaculasters</string>
+    <key>CFBundleDisplayName</key><string>Andrometaculasters</string>
+    <key>CFBundleIdentifier</key><string>com.andrometaculasters.app</string>
+    <key>CFBundleVersion</key><string>2.0.0</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleExecutable</key><string>Andrometaculasters</string>
+</dict>
+</plist>
+EOF
+    echo "Приложение: $APP_BUNDLE"
+
+    if [[ "$AUTOSTART" -eq 1 ]]; then
+        AGENT_DIR="$HOME/Library/LaunchAgents"
+        mkdir -p "$AGENT_DIR"
+        cat > "$AGENT_DIR/com.andrometaculasters.app.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+ "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>com.andrometaculasters.app</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>$VENV_DIR/bin/python</string>
+        <string>$DATA_DIR/devops-notepad.py</string>
+    </array>
+    <key>RunAtLoad</key><true/>
+</dict>
+</plist>
+EOF
+        echo "Автозапуск: $AGENT_DIR/com.andrometaculasters.app.plist"
+    fi
+
+    if [[ "$HOTKEY" -eq 1 ]]; then
+        echo "На macOS горячую клавишу назначьте вручную:" >&2
+        echo "Системные настройки → Клавиатура → Сочетания клавиш." >&2
+    fi
+
+    echo
+    echo "Готово. Запуск: open \"$APP_BUNDLE\""
+    exit 0
+fi
+
+echo "Неизвестная ОС: $OS" >&2
+exit 1
