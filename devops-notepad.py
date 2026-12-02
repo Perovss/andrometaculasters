@@ -762,6 +762,7 @@ class DevopsNotepad(QMainWindow):
         self.dark = False
         self.token_formats = {}
         self._closing = False
+        self.active_pane = "left"
 
         self.editor_font = QFontDatabase.systemFont(
             QFontDatabase.SystemFont.FixedFont
@@ -808,7 +809,7 @@ class DevopsNotepad(QMainWindow):
                 show_preview=bool(tab_data.get("preview", False)),
                 screenshots=tab_data.get("screenshots", []),
                 show_image=bool(tab_data.get("show_image", False)),
-                split_editor=bool(tab_data.get("split_editor", False)),
+                pane=tab_data.get("pane", "left"),
                 select=False,
             )
         if not self.tabs:
@@ -817,7 +818,10 @@ class DevopsNotepad(QMainWindow):
         self.refresh_tab_colors()
         page = self._clamp(int(state.get("active", 0)), 0, len(self.tabs) - 1)
         self.tabs_widget.setCurrentIndex(page)
-        self.on_tab_changed(page)
+        self.on_tab_changed(page, "left")
+        if self.pane_widget("right").count() > 0:
+            self.pane_widget("right").setVisible(True)
+            self.split_editor_action.setChecked(True)
         self.restore_geometry(state)
         self.keep_action.setChecked(bool(state.get("keep_above", False)))
 
@@ -876,7 +880,7 @@ class DevopsNotepad(QMainWindow):
                         "preview": bool(note.get("show_preview")),
                         "screenshots": list(note.get("screenshots", [])),
                         "show_image": bool(note.get("show_image")),
-                        "split_editor": bool(note.get("split_editor")),
+                        "pane": note.get("pane", "left"),
                     }
                 )
 
@@ -1064,19 +1068,16 @@ class DevopsNotepad(QMainWindow):
         outer.addWidget(top)
 
         # --- вкладки ---------------------------------------------------------
-        self.tabs_widget = QTabWidget()
-        self.tabs_widget.setTabBar(ColorTabBar(self.tabs_widget))
-        self.tabs_widget.setTabsClosable(True)
-        self.tabs_widget.setDocumentMode(True)
-        self.tabs_widget.tabCloseRequested.connect(self.on_tab_close_requested)
-        self.tabs_widget.currentChanged.connect(self.on_tab_changed)
-        self.tabs_widget.tabBar().tabBarDoubleClicked.connect(
-            self.on_tab_double_clicked
-        )
-        self.tabs_widget.tabBar().customContextMenuRequested.connect(
-            self.on_tab_context_menu
-        )
-        outer.addWidget(self.tabs_widget, 1)
+        self.tabs_widget = self._make_tab_widget("left")
+        # Правая панель для двух **независимых** буферов рядом.
+        self.tabs_widget_right = self._make_tab_widget("right")
+
+        self.view_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.view_splitter.setChildrenCollapsible(False)
+        self.view_splitter.addWidget(self.tabs_widget)
+        self.view_splitter.addWidget(self.tabs_widget_right)
+        self.tabs_widget_right.setVisible(False)
+        outer.addWidget(self.view_splitter, 1)
 
         # --- статус ----------------------------------------------------------
         self.status_left = QLabel("Готово")
@@ -1092,6 +1093,23 @@ class DevopsNotepad(QMainWindow):
         finally:
             self.updating_ui = False
         self.apply_font_size(self.font_size, save=False)
+
+    def _make_tab_widget(self, pane):
+        widget = QTabWidget()
+        widget.setTabBar(ColorTabBar(widget))
+        widget.setTabsClosable(True)
+        widget.setDocumentMode(True)
+        widget.tabCloseRequested.connect(
+            lambda index, p=pane: self.on_tab_close_requested(index, p)
+        )
+        widget.currentChanged.connect(lambda index, p=pane: self.on_tab_changed(index, p))
+        widget.tabBar().tabBarDoubleClicked.connect(
+            lambda index, p=pane: self.on_tab_double_clicked(index, p)
+        )
+        widget.tabBar().customContextMenuRequested.connect(
+            lambda position, p=pane: self.on_tab_context_menu(position, p)
+        )
+        return widget
 
     def _make_action(self, text, tooltip, handler, shortcut=None):
         action = QAction(text, self)
@@ -1173,12 +1191,15 @@ class DevopsNotepad(QMainWindow):
         self.image_split_action.setToolTip("Разделить экран: заметка и скриншот")
         self.image_split_action.toggled.connect(self.on_image_split_toggled)
         view_menu.addAction(self.image_split_action)
-        self.split_editor_action = QAction("Два вида буфера", self)
+        self.split_editor_action = QAction("Два буфера рядом", self)
         self.split_editor_action.setCheckable(True)
         self.split_editor_action.setShortcut(QKeySequence("Ctrl+Shift+H"))
-        self.split_editor_action.setToolTip("Разделить редактор на два вида одного буфера")
+        self.split_editor_action.setToolTip("Разделить экран: два разных буфера рядом")
         self.split_editor_action.toggled.connect(self.on_split_editor_toggled)
         view_menu.addAction(self.split_editor_action)
+        move_pane_action = QAction("Переместить в другую панель", self)
+        move_pane_action.triggered.connect(self.on_move_to_other_pane)
+        view_menu.addAction(move_pane_action)
         view_menu.addSeparator()
         theme_menu = view_menu.addMenu("Тема")
         self.theme_group = QActionGroup(self)
@@ -1282,8 +1303,6 @@ class DevopsNotepad(QMainWindow):
 
         for note in self.tabs:
             note["editor"].apply_theme(palette)
-            if note.get("editor2") is not None:
-                note["editor2"].apply_theme(palette)
             note["highlighter"].set_formats(self.token_formats)
             if note.get("preview") is not None:
                 note["preview"].setStyleSheet(
@@ -1321,8 +1340,6 @@ class DevopsNotepad(QMainWindow):
         self.editor_font.setPointSize(self.font_size)
         for note in self.tabs:
             note["editor"].apply_font(self.editor_font)
-            if note.get("editor2") is not None:
-                note["editor2"].apply_font(self.editor_font)
             self.update_image_pane(note)
         self.updating_ui = True
         try:
@@ -1335,17 +1352,34 @@ class DevopsNotepad(QMainWindow):
     # --------------------------------------------------------- вкладки
 
     def refresh_tab_colors(self):
-        colors = [note.get("color") or "#4a90e2" for note in self.tabs]
-        self.tabs_widget.tabBar().set_colors(colors)
+        for pane in ("left", "right"):
+            widget = self.pane_widget(pane)
+            colors = [
+                note.get("color") or "#4a90e2"
+                for note in self.tabs
+                if note.get("pane", "left") == pane
+            ]
+            widget.tabBar().set_colors(colors)
 
-    def note_for_index(self, index):
-        if index < 0 or index >= self.tabs_widget.count():
-            return None
-        page = self.tabs_widget.widget(index)
+    def pane_widget(self, pane):
+        return self.tabs_widget_right if pane == "right" else self.tabs_widget
+
+    def note_for_page(self, page):
         return next((note for note in self.tabs if note["splitter"] is page), None)
 
+    def note_for_index(self, index, pane="left"):
+        widget = self.pane_widget(pane)
+        if index < 0 or index >= widget.count():
+            return None
+        return self.note_for_page(widget.widget(index))
+
+    def current_pane(self):
+        return getattr(self, "active_pane", "left")
+
     def current_note(self):
-        return self.note_for_index(self.tabs_widget.currentIndex())
+        pane = self.current_pane()
+        widget = self.pane_widget(pane)
+        return self.note_for_index(widget.currentIndex(), pane)
 
     def current_editor(self):
         note = self.current_note()
@@ -1360,7 +1394,7 @@ class DevopsNotepad(QMainWindow):
         show_preview=False,
         screenshots=None,
         show_image=False,
-        split_editor=False,
+        pane="left",
         select=True,
     ):
         note = {
@@ -1377,8 +1411,8 @@ class DevopsNotepad(QMainWindow):
             "screenshot_index": 0,
             "show_image": bool(show_image),
             "image_pane": None,
-            "split_editor": bool(split_editor),
-            "editor2": None,
+            # В какой панели находится вкладка: left/right.
+            "pane": pane if pane in ("left", "right") else "left",
         }
 
         note["editor"] = CodeEditor(self.editor_font, editor_palette(self.dark))
@@ -1389,12 +1423,6 @@ class DevopsNotepad(QMainWindow):
         note["splitter"].setChildrenCollapsible(False)
         note["splitter"].addWidget(note["editor"])
         note["splitter"].setStretchFactor(0, 1)
-
-        # Второй вид того же буфера (общий Qt-документ), можно показать рядом.
-        note["editor2"] = CodeEditor(self.editor_font, editor_palette(self.dark))
-        note["editor2"].setDocument(note["editor"].document())
-        note["editor2"].setVisible(bool(note["split_editor"]))
-        note["splitter"].addWidget(note["editor2"])
 
         # Панель картинки/скриншота: «текст + скриншот».
         note["image_pane"] = QLabel()
@@ -1428,24 +1456,33 @@ class DevopsNotepad(QMainWindow):
         note["show_preview"] = bool(show_preview)
 
         self.tabs.append(note)
-        index = self.tabs_widget.addTab(note["splitter"], title)
-        self.tabs_widget.setTabToolTip(
+        pane_widget = self.pane_widget(note["pane"])
+        index = pane_widget.addTab(note["splitter"], title)
+        pane_widget.setTabToolTip(
             index, "Правая кнопка — цвет вкладки, двойной клик — переименовать"
         )
-        close_button = self.tabs_widget.tabBar().tabButton(
+        self.install_close_button_filter(note)
+        self.update_image_pane(note)
+        self.refresh_tab_colors()
+
+        if select:
+            pane_widget.setCurrentIndex(index)
+            self.active_pane = note["pane"]
+            self.on_tab_changed(index, note["pane"])
+        return note
+
+    def install_close_button_filter(self, note):
+        pane_widget = self.pane_widget(note.get("pane", "left"))
+        index = pane_widget.indexOf(note["splitter"])
+        if index < 0:
+            return
+        close_button = pane_widget.tabBar().tabButton(
             index, QTabBar.ButtonPosition.RightSide
         )
         if close_button is not None:
             close_button.installEventFilter(
                 TabCloseButtonFilter(self, note, close_button)
             )
-        self.update_image_pane(note)
-        self.refresh_tab_colors()
-
-        if select:
-            self.tabs_widget.setCurrentIndex(index)
-            self.on_tab_changed(index)
-        return note
 
     def set_language(self, note, lang_id, update_combo=True):
         note["language"] = lang_id or ""
@@ -1464,12 +1501,13 @@ class DevopsNotepad(QMainWindow):
             finally:
                 self.updating_ui = False
 
-    def on_tab_changed(self, index):
+    def on_tab_changed(self, index, pane="left"):
         if self._closing:
             return
+        self.active_pane = pane
         self.updating_ui = True
         try:
-            note = self.note_for_index(index)
+            note = self.note_for_index(index, pane)
             if note is None:
                 return
             self.title_entry.setText(note["title"])
@@ -1478,7 +1516,9 @@ class DevopsNotepad(QMainWindow):
             if hasattr(self, "image_split_action"):
                 self.image_split_action.setChecked(bool(note.get("show_image")))
             if hasattr(self, "split_editor_action"):
-                self.split_editor_action.setChecked(bool(note.get("split_editor")))
+                self.split_editor_action.setChecked(
+                    self.pane_widget("right").isVisible()
+                )
             self.update_image_pane(note)
             if note.get("show_preview"):
                 preview = self.ensure_preview(note)
@@ -1503,9 +1543,10 @@ class DevopsNotepad(QMainWindow):
         if note is None:
             return
         note["title"] = text
-        index = self.tabs_widget.indexOf(note["splitter"])
+        pane_widget = self.pane_widget(note.get("pane", "left"))
+        index = pane_widget.indexOf(note["splitter"])
         if index >= 0:
-            self.tabs_widget.setTabText(index, text)
+            pane_widget.setTabText(index, text)
         note["dirty"] = True
         self.schedule_save()
 
@@ -1516,12 +1557,13 @@ class DevopsNotepad(QMainWindow):
         if note is None:
             return
         if not note["title"].strip():
-            index = self.tabs_widget.indexOf(note["splitter"])
+            pane_widget = self.pane_widget(note.get("pane", "left"))
+            index = pane_widget.indexOf(note["splitter"])
             note["title"] = f"Буфер {index + 1}"
             self.updating_ui = True
             try:
                 self.title_entry.setText(note["title"])
-                self.tabs_widget.setTabText(index, note["title"])
+                pane_widget.setTabText(index, note["title"])
             finally:
                 self.updating_ui = False
             self.schedule_save()
@@ -1534,27 +1576,30 @@ class DevopsNotepad(QMainWindow):
         self.title_entry.selectAll()
 
     def step_tab(self, delta):
-        count = self.tabs_widget.count()
+        pane = self.current_pane()
+        widget = self.pane_widget(pane)
+        count = widget.count()
         if count == 0:
             return
-        index = (self.tabs_widget.currentIndex() + delta) % count
-        self.tabs_widget.setCurrentIndex(index)
+        index = (widget.currentIndex() + delta) % count
+        widget.setCurrentIndex(index)
 
     def on_new_tab(self):
         self.add_tab(
             title=f"Буфер {len(self.tabs) + 1}",
             content="",
             language="",
+            pane=self.current_pane(),
         )
         self.schedule_save()
         self.title_entry.setFocus()
 
-    def on_tab_close_requested(self, index):
+    def on_tab_close_requested(self, index, pane="left"):
         # Клик по «×» приходит сразу; откладываем закрытие, чтобы двойной
         # клик по кнопке успел превратиться в переименование.
         if time.monotonic() < self._suppress_close_until:
             return
-        note = self.note_for_index(index)
+        note = self.note_for_index(index, pane)
         if note is not None:
             self.schedule_tab_close(note)
 
@@ -1584,30 +1629,33 @@ class DevopsNotepad(QMainWindow):
             return
         note["detect_timer"].stop()
         note["preview_timer"].stop()
+        pane = note.get("pane", "left")
+        pane_widget = self.pane_widget(pane)
         if len(self.tabs) == 1:
             # Окно должно оставаться с рабочим буфером даже после Ctrl+W.
             note["editor"].setPlainText("")
-            index = self.tabs_widget.indexOf(note["splitter"])
+            index = pane_widget.indexOf(note["splitter"])
             note["title"] = "Буфер 1"
-            self.tabs_widget.setTabText(index, note["title"])
-            self.on_tab_changed(index)
+            pane_widget.setTabText(index, note["title"])
+            self.on_tab_changed(index, pane)
             self.schedule_save()
             return
 
-        index = self.tabs_widget.indexOf(note["splitter"])
-        self.tabs_widget.removeTab(index)
+        index = pane_widget.indexOf(note["splitter"])
+        pane_widget.removeTab(index)
         self.tabs.remove(note)
         note["splitter"].deleteLater()
-        if self.tabs_widget.count() > 0:
-            self.tabs_widget.setCurrentIndex(
-                min(index, self.tabs_widget.count() - 1)
-            )
+        if pane_widget.count() > 0:
+            pane_widget.setCurrentIndex(min(index, pane_widget.count() - 1))
+        elif pane == "right" and self.tabs_widget.count() > 0:
+            self.active_pane = "left"
         self.refresh_tab_colors()
-        self.on_tab_changed(self.tabs_widget.currentIndex())
+        active = self.pane_widget(self.active_pane)
+        self.on_tab_changed(active.currentIndex(), self.active_pane)
         self.schedule_save()
 
-    def on_tab_double_clicked(self, index):
-        note = self.note_for_index(index)
+    def on_tab_double_clicked(self, index, pane="left"):
+        note = self.note_for_index(index, pane)
         if note is not None:
             self.rename_tab_note(note)
 
@@ -1616,29 +1664,37 @@ class DevopsNotepad(QMainWindow):
         self.cancel_pending_tab_close()
         # Следующий release по «×» после двойного клика не должен закрывать.
         self._suppress_close_until = time.monotonic() + 0.6
-        index = self.tabs_widget.indexOf(note["splitter"])
+        pane = note.get("pane", "left")
+        pane_widget = self.pane_widget(pane)
+        index = pane_widget.indexOf(note["splitter"])
         if index < 0:
             return
-        self.tabs_widget.setCurrentIndex(index)
-        self.on_tab_changed(index)
+        self.active_pane = pane
+        pane_widget.setCurrentIndex(index)
+        self.on_tab_changed(index, pane)
         self.title_entry.setFocus()
         self.title_entry.selectAll()
 
-    def on_tab_context_menu(self, position):
-        bar = self.tabs_widget.tabBar()
+    def on_tab_context_menu(self, position, pane="left"):
+        bar = self.pane_widget(pane).tabBar()
         index = bar.tabAt(position)
         if index < 0:
             return
-        note = self.note_for_index(index)
+        note = self.note_for_index(index, pane)
         if note is None:
             return
         menu = QMenu(self)
         rename = menu.addAction("Переименовать")
         color = menu.addAction("Цвет вкладки…")
+        move = menu.addAction("Переместить в другую панель")
         menu.addSeparator()
         close = menu.addAction("Закрыть вкладку")
         chosen = menu.exec(bar.mapToGlobal(position))
-        if chosen == rename:
+        if chosen == move:
+            self.active_pane = pane
+            self.pane_widget(pane).setCurrentIndex(index)
+            self.on_move_to_other_pane()
+        elif chosen == rename:
             self.rename_tab_note(note)
         elif chosen == color:
             self.change_tab_color(note)
@@ -1830,19 +1886,72 @@ class DevopsNotepad(QMainWindow):
             return
         self.set_show_image(self.current_note(), checked)
 
-    def set_split_editor(self, note, visible, save=True):
-        if note is None:
-            return
-        note["split_editor"] = bool(visible)
-        note["editor2"].setVisible(bool(visible))
-        note["splitter"].setSizes([400] * note["splitter"].count())
+    def set_split_view(self, visible, save=True):
+        visible = bool(visible)
+        self.pane_widget("right").setVisible(visible)
+        if visible:
+            self.view_splitter.setSizes([500, 500])
+            if self.pane_widget("right").count() == 0:
+                self.add_tab(
+                    title=f"Буфер {len(self.tabs) + 1}",
+                    content="",
+                    language="",
+                    pane="right",
+                    select=True,
+                )
         if save:
             self.schedule_save()
 
     def on_split_editor_toggled(self, checked):
         if self.updating_ui:
             return
-        self.set_split_editor(self.current_note(), checked)
+        self.set_split_view(checked)
+
+    def move_note_to_pane(self, note, target_pane):
+        if note is None:
+            return
+        source_pane = note.get("pane", "left")
+        if source_pane == target_pane:
+            return
+        source = self.pane_widget(source_pane)
+        target = self.pane_widget(target_pane)
+        page = note["splitter"]
+        title = note["title"]
+        source_index = source.indexOf(page)
+        if source_index >= 0:
+            source.removeTab(source_index)
+        index = target.addTab(page, title)
+        target.setTabToolTip(
+            index, "Правая кнопка — цвет вкладки, двойной клик — переименовать"
+        )
+        note["pane"] = target_pane
+        self.install_close_button_filter(note)
+        self.active_pane = target_pane
+        target.setCurrentIndex(index)
+        self.pane_widget("right").setVisible(True)
+        self.refresh_tab_colors()
+        self.schedule_save()
+
+    def on_move_to_other_pane(self):
+        note = self.current_note()
+        if note is None:
+            return
+        source_pane = note.get("pane", "left")
+        target_pane = "right" if source_pane == "left" else "left"
+        source = self.pane_widget(source_pane)
+        target = self.pane_widget(target_pane)
+        page = note["splitter"]
+        title = note["title"]
+        source_index = source.indexOf(page)
+        if source_index >= 0:
+            source.removeTab(source_index)
+        index = target.addTab(page, title)
+        note["pane"] = target_pane
+        self.active_pane = target_pane
+        target.setCurrentIndex(index)
+        self.pane_widget("right").setVisible(True)
+        self.refresh_tab_colors()
+        self.schedule_save()
 
     # ------------------------------------------------------- markdown UI
 
