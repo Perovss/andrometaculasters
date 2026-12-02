@@ -12,6 +12,7 @@ import html
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -23,10 +24,12 @@ from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
+    QClipboard,
     QColor,
     QFont,
     QFontDatabase,
     QIcon,
+    QImage,
     QKeySequence,
     QPainter,
     QPalette,
@@ -40,6 +43,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QColorDialog,
     QComboBox,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -59,7 +63,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "Andrometaculasters"
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.1.0"
 AUTOSAVE_DELAY_MS = 700
 DETECT_DELAY_MS = 1500
 PREVIEW_DELAY_MS = 300
@@ -134,6 +138,8 @@ def config_dir():
 
 CONFIG_DIR = config_dir()
 DATA_FILE = CONFIG_DIR / "notes.json"
+SCREENSHOTS_DIR = CONFIG_DIR / "screenshots"
+SCREENSHOT_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}
 
 
 def resource_path(relative):
@@ -800,6 +806,9 @@ class DevopsNotepad(QMainWindow):
                 language=tab_data.get("language", "yaml"),
                 color=tab_data.get("color"),
                 show_preview=bool(tab_data.get("preview", False)),
+                screenshots=tab_data.get("screenshots", []),
+                show_image=bool(tab_data.get("show_image", False)),
+                split_editor=bool(tab_data.get("split_editor", False)),
                 select=False,
             )
         if not self.tabs:
@@ -865,6 +874,9 @@ class DevopsNotepad(QMainWindow):
                         "language": note["language"] or "",
                         "color": note.get("color") or "",
                         "preview": bool(note.get("show_preview")),
+                        "screenshots": list(note.get("screenshots", [])),
+                        "show_image": bool(note.get("show_image")),
+                        "split_editor": bool(note.get("split_editor")),
                     }
                 )
 
@@ -1104,6 +1116,28 @@ class DevopsNotepad(QMainWindow):
         file_menu.addAction(self.save_action)
         file_menu.addAction(self.copy_action)
         file_menu.addSeparator()
+        screenshots_menu = file_menu.addMenu("Скриншоты")
+        add_shot = QAction("Добавить скриншот…", self)
+        add_shot.triggered.connect(self.on_add_screenshot_file)
+        screenshots_menu.addAction(add_shot)
+        paste_shot = QAction("Вставить из буфера", self)
+        paste_shot.setShortcut(QKeySequence("Ctrl+Shift+V"))
+        paste_shot.triggered.connect(self.on_paste_screenshot)
+        screenshots_menu.addAction(paste_shot)
+        capture_shot = QAction("Сделать скриншот окна", self)
+        capture_shot.triggered.connect(self.on_capture_screenshot)
+        screenshots_menu.addAction(capture_shot)
+        screenshots_menu.addSeparator()
+        next_shot = QAction("Следующий скриншот", self)
+        next_shot.triggered.connect(lambda: self.on_next_screenshot(1))
+        screenshots_menu.addAction(next_shot)
+        prev_shot = QAction("Предыдущий скриншот", self)
+        prev_shot.triggered.connect(lambda: self.on_next_screenshot(-1))
+        screenshots_menu.addAction(prev_shot)
+        remove_shot = QAction("Убрать скриншот", self)
+        remove_shot.triggered.connect(self.on_remove_screenshot)
+        screenshots_menu.addAction(remove_shot)
+        file_menu.addSeparator()
         quit_action = QAction("Выход", self)
         quit_action.setShortcut(QKeySequence("Ctrl+Q"))
         quit_action.triggered.connect(self.close)
@@ -1134,6 +1168,17 @@ class DevopsNotepad(QMainWindow):
         view_menu = menu_bar.addMenu("Вид")
         view_menu.addAction(self.preview_action)
         view_menu.addAction(self.keep_action)
+        self.image_split_action = QAction("Текст + скриншот", self)
+        self.image_split_action.setCheckable(True)
+        self.image_split_action.setToolTip("Разделить экран: заметка и скриншот")
+        self.image_split_action.toggled.connect(self.on_image_split_toggled)
+        view_menu.addAction(self.image_split_action)
+        self.split_editor_action = QAction("Два вида буфера", self)
+        self.split_editor_action.setCheckable(True)
+        self.split_editor_action.setShortcut(QKeySequence("Ctrl+Shift+H"))
+        self.split_editor_action.setToolTip("Разделить редактор на два вида одного буфера")
+        self.split_editor_action.toggled.connect(self.on_split_editor_toggled)
+        view_menu.addAction(self.split_editor_action)
         view_menu.addSeparator()
         theme_menu = view_menu.addMenu("Тема")
         self.theme_group = QActionGroup(self)
@@ -1237,6 +1282,8 @@ class DevopsNotepad(QMainWindow):
 
         for note in self.tabs:
             note["editor"].apply_theme(palette)
+            if note.get("editor2") is not None:
+                note["editor2"].apply_theme(palette)
             note["highlighter"].set_formats(self.token_formats)
             if note.get("preview") is not None:
                 note["preview"].setStyleSheet(
@@ -1274,6 +1321,9 @@ class DevopsNotepad(QMainWindow):
         self.editor_font.setPointSize(self.font_size)
         for note in self.tabs:
             note["editor"].apply_font(self.editor_font)
+            if note.get("editor2") is not None:
+                note["editor2"].apply_font(self.editor_font)
+            self.update_image_pane(note)
         self.updating_ui = True
         try:
             self.font_spin.setValue(self.font_size)
@@ -1308,6 +1358,9 @@ class DevopsNotepad(QMainWindow):
         language="yaml",
         color=None,
         show_preview=False,
+        screenshots=None,
+        show_image=False,
+        split_editor=False,
         select=True,
     ):
         note = {
@@ -1319,6 +1372,13 @@ class DevopsNotepad(QMainWindow):
             "preview": None,
             "preview_dirty": True,
             "dirty": False,
+            # Скриншоты хранятся файлами, здесь — пути относительно CONFIG_DIR.
+            "screenshots": list(screenshots or []),
+            "screenshot_index": 0,
+            "show_image": bool(show_image),
+            "image_pane": None,
+            "split_editor": bool(split_editor),
+            "editor2": None,
         }
 
         note["editor"] = CodeEditor(self.editor_font, editor_palette(self.dark))
@@ -1329,6 +1389,23 @@ class DevopsNotepad(QMainWindow):
         note["splitter"].setChildrenCollapsible(False)
         note["splitter"].addWidget(note["editor"])
         note["splitter"].setStretchFactor(0, 1)
+
+        # Второй вид того же буфера (общий Qt-документ), можно показать рядом.
+        note["editor2"] = CodeEditor(self.editor_font, editor_palette(self.dark))
+        note["editor2"].setDocument(note["editor"].document())
+        note["editor2"].setVisible(bool(note["split_editor"]))
+        note["splitter"].addWidget(note["editor2"])
+
+        # Панель картинки/скриншота: «текст + скриншот».
+        note["image_pane"] = QLabel()
+        note["image_pane"].setAlignment(Qt.AlignmentFlag.AlignCenter)
+        note["image_pane"].setMinimumWidth(120)
+        note["image_pane"].setWordWrap(True)
+        note["image_pane"].setStyleSheet(
+            "QLabel { border: 1px solid #888; padding: 4px; }"
+        )
+        note["image_pane"].setVisible(bool(note["show_image"]))
+        note["splitter"].addWidget(note["image_pane"])
 
         note["detect_timer"] = QTimer(self)
         note["detect_timer"].setSingleShot(True)
@@ -1362,6 +1439,7 @@ class DevopsNotepad(QMainWindow):
             close_button.installEventFilter(
                 TabCloseButtonFilter(self, note, close_button)
             )
+        self.update_image_pane(note)
         self.refresh_tab_colors()
 
         if select:
@@ -1397,6 +1475,11 @@ class DevopsNotepad(QMainWindow):
             self.title_entry.setText(note["title"])
             self.set_language(note, note["language"], update_combo=True)
             self.preview_action.setChecked(bool(note.get("show_preview")))
+            if hasattr(self, "image_split_action"):
+                self.image_split_action.setChecked(bool(note.get("show_image")))
+            if hasattr(self, "split_editor_action"):
+                self.split_editor_action.setChecked(bool(note.get("split_editor")))
+            self.update_image_pane(note)
             if note.get("show_preview"):
                 preview = self.ensure_preview(note)
                 preview.show()
@@ -1576,6 +1659,190 @@ class DevopsNotepad(QMainWindow):
             self.refresh_tab_colors()
             note["dirty"] = True
             self.schedule_save()
+
+    # ------------------------------------------------------- скриншоты
+
+    def current_screenshots(self, note=None):
+        if note is None:
+            note = self.current_note()
+        return note.get("screenshots", []) if note else []
+
+    def resolve_screenshot_path(self, stored):
+        path = Path(stored)
+        if not path.is_absolute():
+            path = CONFIG_DIR / path
+        return path
+
+    def update_image_pane(self, note):
+        pane = note.get("image_pane")
+        if pane is None:
+            return
+        screenshots = note.get("screenshots", [])
+        if not screenshots:
+            pane.clear()
+            pane.setText("Нет скриншота")
+            pane.setVisible(bool(note.get("show_image")))
+            return
+        index = note.get("screenshot_index", 0) % len(screenshots)
+        stored = screenshots[index]
+        path = self.resolve_screenshot_path(stored)
+        pixmap = QPixmap(str(path))
+        if pixmap.isNull():
+            pane.clear()
+            pane.setText(f"Не удалось открыть:\\n{stored}")
+        else:
+            target = pane.size() if pane.size().isValid() else QSize(320, 240)
+            pane.setPixmap(
+                pixmap.scaled(
+                    max(80, target.width() - 10),
+                    max(80, target.height() - 10),
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                )
+            )
+            pane.setToolTip(str(path))
+        pane.setVisible(bool(note.get("show_image")))
+
+    def screenshot_dir(self):
+        SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+        return SCREENSHOTS_DIR
+
+    def relative_screenshot_path(self, path):
+        path = Path(path)
+        try:
+            return path.resolve().relative_to(CONFIG_DIR.resolve()).as_posix()
+        except ValueError:
+            return path.resolve().as_posix()
+
+    def add_screenshot_path(self, note, source):
+        """Скопировать картинку в папку screenshots и добавить ссылку в заметку."""
+        if note is None:
+            return
+        source = Path(source)
+        if not source.exists():
+            return
+        ext = source.suffix.lower()
+        if ext not in SCREENSHOT_EXTS:
+            ext = ".png"
+        dest = self.screenshot_dir() / (uuid.uuid4().hex + ext)
+        shutil.copy2(source, dest)
+        note.setdefault("screenshots", []).append(
+            self.relative_screenshot_path(dest)
+        )
+        note["screenshot_index"] = len(note["screenshots"]) - 1
+        note["dirty"] = True
+        note["show_image"] = True
+        self.update_image_pane(note)
+        self.set_show_image(note, True, save=False)
+        self.schedule_save()
+
+    def add_screenshot_image(self, note, image):
+        """Сохранить QImage как PNG в screenshots и добавить ссылку в заметку."""
+        if note is None or image is None or image.isNull():
+            return
+        dest = self.screenshot_dir() / (uuid.uuid4().hex + ".png")
+        image.save(str(dest), "PNG")
+        note.setdefault("screenshots", []).append(
+            self.relative_screenshot_path(dest)
+        )
+        note["screenshot_index"] = len(note["screenshots"]) - 1
+        note["dirty"] = True
+        note["show_image"] = True
+        self.update_image_pane(note)
+        self.set_show_image(note, True, save=False)
+        self.schedule_save()
+
+    def on_add_screenshot_file(self):
+        note = self.current_note()
+        if note is None:
+            return
+        path, _filter = QFileDialog.getOpenFileName(
+            self,
+            "Выбрать скриншот",
+            "",
+            "Изображения (*.png *.jpg *.jpeg *.bmp *.gif *.webp);;Все файлы (*)",
+        )
+        if path:
+            self.add_screenshot_path(note, path)
+
+    def on_paste_screenshot(self):
+        note = self.current_note()
+        if note is None:
+            return
+        clipboard = QApplication.clipboard()
+        image = clipboard.image()
+        if image.isNull():
+            QMessageBox.information(
+                self, "Скриншот", "В буфере обмена нет изображения."
+            )
+            return
+        self.add_screenshot_image(note, image)
+
+    def on_capture_screenshot(self):
+        """Захватить текущее окно и сохранить как скриншот заметки."""
+        note = self.current_note()
+        if note is None:
+            return
+        screen = self.screen()
+        if screen is None:
+            QMessageBox.warning(self, "Скриншот", "Не удалось определить экран.")
+            return
+        # Скрываем окно на мгновение нельзя без сложной синхронизации; захватываем как есть.
+        pixmap = screen.grabWindow(self.winId())
+        if pixmap.isNull():
+            QMessageBox.warning(self, "Скриншот", "Не удалось сделать скриншот.")
+            return
+        self.add_screenshot_image(note, pixmap.toImage())
+
+    def on_remove_screenshot(self):
+        note = self.current_note()
+        if note is None or not note.get("screenshots"):
+            return
+        index = note.get("screenshot_index", 0) % len(note["screenshots"])
+        removed = note["screenshots"].pop(index)
+        # Файл не удаляем, чтобы не сломать другие ссылки; убираем только ссылку.
+        note["screenshot_index"] = max(0, index - 1)
+        note["dirty"] = True
+        self.update_image_pane(note)
+        self.schedule_save()
+
+    def on_next_screenshot(self, delta=1):
+        note = self.current_note()
+        if note is None or not note.get("screenshots"):
+            return
+        note["screenshot_index"] = (
+            note.get("screenshot_index", 0) + delta
+        ) % len(note["screenshots"])
+        self.update_image_pane(note)
+
+    def set_show_image(self, note, visible, save=True):
+        if note is None:
+            return
+        note["show_image"] = bool(visible)
+        note["image_pane"].setVisible(bool(visible))
+        self.update_image_pane(note)
+        note["splitter"].setSizes([500] * note["splitter"].count())
+        if save:
+            self.schedule_save()
+
+    def on_image_split_toggled(self, checked):
+        if self.updating_ui:
+            return
+        self.set_show_image(self.current_note(), checked)
+
+    def set_split_editor(self, note, visible, save=True):
+        if note is None:
+            return
+        note["split_editor"] = bool(visible)
+        note["editor2"].setVisible(bool(visible))
+        note["splitter"].setSizes([400] * note["splitter"].count())
+        if save:
+            self.schedule_save()
+
+    def on_split_editor_toggled(self, checked):
+        if self.updating_ui:
+            return
+        self.set_split_editor(self.current_note(), checked)
 
     # ------------------------------------------------------- markdown UI
 
