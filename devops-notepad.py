@@ -14,11 +14,12 @@ import os
 import re
 import sys
 import tempfile
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -58,10 +59,12 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "Andrometaculasters"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 AUTOSAVE_DELAY_MS = 700
 DETECT_DELAY_MS = 1500
 PREVIEW_DELAY_MS = 300
+# Задержка закрытия по «×»: за это время успевает прийти двойной клик.
+TAB_CLOSE_MARGIN_MS = 150
 
 # Необязательные зависимости: без них приложение продолжает работать.
 try:
@@ -720,6 +723,26 @@ class ColorTabBar(QTabBar):
         super().leaveEvent(event)
 
 
+class TabCloseButtonFilter(QObject):
+    """Двойной клик по «×» переименовывает вкладку, а не закрывает её.
+
+    Одиночный клик по кнопке закрытия QTabBar обрабатывает сам и отправляет
+    tabCloseRequested; окно закрывает вкладку с небольшой задержкой, чтобы
+    успеть отменить закрытие, если пришёл двойной клик.
+    """
+
+    def __init__(self, window, note, parent=None):
+        super().__init__(parent)
+        self.window = window
+        self.note = note
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.MouseButtonDblClick:
+            self.window.rename_tab_note(self.note)
+            return True
+        return False
+
+
 # ------------------------------------------------------------ приложение
 
 
@@ -746,6 +769,16 @@ class DevopsNotepad(QMainWindow):
         self.save_timer.setSingleShot(True)
         self.save_timer.setInterval(AUTOSAVE_DELAY_MS)
         self.save_timer.timeout.connect(self.save_state)
+
+        # Закрытие по «×» откладывается, чтобы двойной клик успел его отменить.
+        self._pending_close_note = None
+        self._suppress_close_until = 0.0
+        self.tab_close_timer = QTimer(self)
+        self.tab_close_timer.setSingleShot(True)
+        self.tab_close_timer.setInterval(
+            max(250, QApplication.doubleClickInterval() + TAB_CLOSE_MARGIN_MS)
+        )
+        self.tab_close_timer.timeout.connect(self.commit_pending_tab_close)
 
         state = self.load_state()
         self.theme = state.get("theme", "system")
@@ -1322,6 +1355,13 @@ class DevopsNotepad(QMainWindow):
         self.tabs_widget.setTabToolTip(
             index, "Правая кнопка — цвет вкладки, двойной клик — переименовать"
         )
+        close_button = self.tabs_widget.tabBar().tabButton(
+            index, QTabBar.ButtonPosition.RightSide
+        )
+        if close_button is not None:
+            close_button.installEventFilter(
+                TabCloseButtonFilter(self, note, close_button)
+            )
         self.refresh_tab_colors()
 
         if select:
@@ -1427,11 +1467,31 @@ class DevopsNotepad(QMainWindow):
         self.title_entry.setFocus()
 
     def on_tab_close_requested(self, index):
+        # Клик по «×» приходит сразу; откладываем закрытие, чтобы двойной
+        # клик по кнопке успел превратиться в переименование.
+        if time.monotonic() < self._suppress_close_until:
+            return
         note = self.note_for_index(index)
         if note is not None:
+            self.schedule_tab_close(note)
+
+    def schedule_tab_close(self, note):
+        self._pending_close_note = note
+        self.tab_close_timer.start()
+
+    def commit_pending_tab_close(self):
+        note = self._pending_close_note
+        self._pending_close_note = None
+        if note is not None and note in self.tabs:
             self.close_tab(note)
 
+    def cancel_pending_tab_close(self):
+        self.tab_close_timer.stop()
+        self._pending_close_note = None
+
     def on_close_current(self):
+        # Явное закрытие (Ctrl+W, меню) — сразу, без задержки.
+        self.cancel_pending_tab_close()
         note = self.current_note()
         if note is not None:
             self.close_tab(note)
@@ -1465,9 +1525,19 @@ class DevopsNotepad(QMainWindow):
 
     def on_tab_double_clicked(self, index):
         note = self.note_for_index(index)
-        if note is None:
+        if note is not None:
+            self.rename_tab_note(note)
+
+    def rename_tab_note(self, note):
+        """Переключиться на вкладку и дать переименовать её название."""
+        self.cancel_pending_tab_close()
+        # Следующий release по «×» после двойного клика не должен закрывать.
+        self._suppress_close_until = time.monotonic() + 0.6
+        index = self.tabs_widget.indexOf(note["splitter"])
+        if index < 0:
             return
         self.tabs_widget.setCurrentIndex(index)
+        self.on_tab_changed(index)
         self.title_entry.setFocus()
         self.title_entry.selectAll()
 
@@ -1486,11 +1556,11 @@ class DevopsNotepad(QMainWindow):
         close = menu.addAction("Закрыть вкладку")
         chosen = menu.exec(bar.mapToGlobal(position))
         if chosen == rename:
-            self.tabs_widget.setCurrentIndex(index)
-            self.on_rename()
+            self.rename_tab_note(note)
         elif chosen == color:
             self.change_tab_color(note)
         elif chosen == close:
+            self.cancel_pending_tab_close()
             self.close_tab(note)
 
     def on_current_tab_color(self):
@@ -1708,6 +1778,7 @@ class DevopsNotepad(QMainWindow):
     def closeEvent(self, event):
         self._closing = True
         self.save_timer.stop()
+        self.cancel_pending_tab_close()
         for note in self.tabs:
             note["detect_timer"].stop()
             note["preview_timer"].stop()
