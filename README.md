@@ -84,7 +84,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Autostart
 ### Скачать
 
 GitHub Actions собирает Linux, Windows и macOS при пуше тега `v*` (например,
-`v2.0.0`) или вручную: вкладка **Actions → Build binaries → Run workflow**.
+`v2.0.1`) или вручную: вкладка **Actions → Build binaries → Run workflow**.
 Файлы лежат в артефактах запуска, а для тега — в GitHub Release.
 
 - `...-onedir.tar.gz` / `.zip` — папка с приложением, быстрый старт

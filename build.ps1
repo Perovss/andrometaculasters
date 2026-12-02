@@ -1,15 +1,15 @@
-# Сборка бинарников Andrometaculasters для Windows через PyInstaller.
+# Build Andrometaculasters binaries for Windows with PyInstaller.
 #
-# Создаёт dist\:
-#   * Andrometaculasters-<version>-windows-<arch>-onedir.zip — папка с приложением;
-#   * Andrometaculasters-<version>-windows-<arch>.exe         — один файл.
+# Output in dist\:
+#   * Andrometaculasters-<version>-windows-<arch>-onedir.zip
+#   * Andrometaculasters-<version>-windows-<arch>.exe  (single file)
 #
-# Ключи:
-#   -Variant all|onefile|onedir   что собирать (по умолчанию all)
-#   -NoDeps                       не устанавливать зависимости
-#   -Help                         показать эту справку
+# Options:
+#   -Variant all|onefile|onedir   what to build (default: all)
+#   -NoDeps                       do not install dependencies
+#   -Help                         show this help
 #
-# Запуск из PowerShell:
+# Usage from PowerShell:
 #   powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 param(
@@ -22,17 +22,17 @@ param(
 $ErrorActionPreference = "Stop"
 
 if ($Help) {
-    Get-Content $MyInvocation.MyCommand.Path | Select-Object -First 14 |
+    Get-Content -LiteralPath $MyInvocation.MyCommand.Path -TotalCount 14 |
         ForEach-Object { $_ -replace '^# ?', '' }
     exit 0
 }
 
-Set-Location -Path $PSScriptRoot
+Set-Location -LiteralPath $PSScriptRoot
 $root = (Get-Location).Path
 
 $Name = "Andrometaculasters"
 $versionMatch = Select-String -Path "devops-notepad.py" -Pattern '^APP_VERSION = "(.*)"'
-if (-not $versionMatch) { throw "Не удалось определить версию из devops-notepad.py" }
+if (-not $versionMatch) { throw "Cannot read APP_VERSION from devops-notepad.py" }
 $Version = $versionMatch.Matches[0].Groups[1].Value
 
 $arch = switch ($env:PROCESSOR_ARCHITECTURE) {
@@ -42,35 +42,39 @@ $arch = switch ($env:PROCESSOR_ARCHITECTURE) {
 }
 
 # --- Python -----------------------------------------------------------------
-$pythonExe = $null
-$pythonArgs = @()
-if ($env:PYTHON) {
-    $pythonExe = $env:PYTHON
-} elseif (Get-Command python -ErrorAction SilentlyContinue) {
-    $pythonExe = (Get-Command python).Source
-} elseif (Get-Command py -ErrorAction SilentlyContinue) {
-    $pythonExe = (Get-Command py).Source
-    $pythonArgs = @("-3")
-}
+$pythonExe = $env:PYTHON
+$pythonPrefix = @()
 if (-not $pythonExe) {
-    throw "Python 3 не найден. Установите Python с https://python.org и включите Add Python to PATH."
+    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($pythonCmd) {
+        $pythonExe = $pythonCmd.Source
+    } else {
+        $pyCmd = Get-Command py -ErrorAction SilentlyContinue
+        if (-not $pyCmd) {
+            throw "Python 3 not found. Install Python from https://python.org (Add Python to PATH)."
+        }
+        $pythonExe = $pyCmd.Source
+        $pythonPrefix = @("-3")
+    }
 }
 
 $venvDir = ".build-venv"
 $venvPython = Join-Path $venvDir "Scripts\python.exe"
 if (-not $NoDeps) {
-    if (-not (Test-Path $venvPython)) {
-        Write-Host "Создаю окружение сборки: $venvDir"
-        & $pythonExe @pythonArgs -m venv $venvDir
+    if (-not (Test-Path -LiteralPath $venvPython)) {
+        Write-Host "Creating build venv: $venvDir"
+        & $pythonExe @pythonPrefix -m venv $venvDir
+        if ($LASTEXITCODE -ne 0) { throw "python -m venv failed" }
     }
     & $venvPython -m pip install --quiet --upgrade pip
-    Write-Host "Устанавливаю зависимости сборки…"
+    Write-Host "Installing build dependencies..."
     & $venvPython -m pip install --quiet -r requirements.txt "pyinstaller>=6.10"
-} elseif (-not (Test-Path $venvPython)) {
-    throw "Окружение сборки не найдено: $venvDir. Запустите без -NoDeps."
+    if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
+} elseif (-not (Test-Path -LiteralPath $venvPython)) {
+    throw "Build venv not found: $venvDir. Run without -NoDeps first."
 }
 
-Remove-Item -Recurse -Force build, dist -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force -LiteralPath build, dist -ErrorAction SilentlyContinue
 
 $common = @(
     "--noconfirm",
@@ -81,8 +85,14 @@ $common = @(
     "--exclude-module", "tkinter",
     "--icon", (Join-Path $root "assets\icon.ico")
 )
-if (Test-Path (Join-Path $root "assets\icon.png")) {
+if (Test-Path -LiteralPath (Join-Path $root "assets\icon.png")) {
     $common += @("--add-data", "$(Join-Path $root 'assets\icon.png');assets")
+}
+
+# On some systems the PyInstaller hook misses the Qt plugins; add them explicitly.
+$pluginsOut = & $venvPython -c "from PySide6.QtCore import QLibraryInfo; print(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))" 2>$null
+if ($LASTEXITCODE -eq 0 -and $pluginsOut -and (Test-Path -LiteralPath $pluginsOut)) {
+    $common += @("--add-data", "$pluginsOut;PySide6/Qt/plugins")
 }
 
 function Build-Variant([string]$kind) {
@@ -94,18 +104,17 @@ function Build-Variant([string]$kind) {
     )
     if ($kind -eq "onefile") { $pyArgs += "--onefile" }
     $pyArgs += (Join-Path $root "devops-notepad.py")
-    Write-Host "Сборка ($kind)…"
+    Write-Host "Building ($kind)..."
     & $venvPython -m PyInstaller @pyArgs
-    if ($LASTEXITCODE -ne 0) { throw "PyInstaller завершился с ошибкой ($kind)" }
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed ($kind)" }
 }
 
 function Test-Variant([string]$kind) {
     $exe = Join-Path (Join-Path "dist" $kind) "$Name.exe"
-    if (-not (Test-Path $exe)) { throw "Не найден бинарник для проверки ($kind)" }
-    Write-Host "Проверка ($kind): $exe --check"
-    $process = Start-Process -FilePath $exe -ArgumentList "--check" `
-        -Wait -PassThru -NoNewWindow
-    if ($process.ExitCode -ne 0) { throw "Проверка зависимостей не прошла ($kind)" }
+    if (-not (Test-Path -LiteralPath $exe)) { throw "Binary not found ($kind)" }
+    Write-Host "Checking ($kind): $exe --check"
+    $proc = Start-Process -FilePath $exe -ArgumentList "--check" -Wait -PassThru -NoNewWindow
+    if ($proc.ExitCode -ne 0) { throw "Self-check failed ($kind)" }
 }
 
 if ($Variant -in @("all", "onedir")) {
@@ -117,18 +126,17 @@ if ($Variant -in @("all", "onefile")) {
     Test-Variant "onefile"
 }
 
-# --- упаковка ---------------------------------------------------------------
-if (Test-Path "dist\onedir\$Name") {
+if (Test-Path -LiteralPath "dist\onedir\$Name") {
     $zip = "dist\$Name-$Version-windows-$arch-onedir.zip"
     Compress-Archive -Path "dist\onedir\$Name" -DestinationPath $zip -Force
-    Write-Host "Архив: $zip"
+    Write-Host "Archive: $zip"
 }
-if (Test-Path "dist\onefile\$Name.exe") {
+if (Test-Path -LiteralPath "dist\onefile\$Name.exe") {
     $exe = "dist\$Name-$Version-windows-$arch.exe"
-    Copy-Item "dist\onefile\$Name.exe" $exe -Force
-    Write-Host "Файл: $exe"
+    Copy-Item -LiteralPath "dist\onefile\$Name.exe" -Destination $exe -Force
+    Write-Host "File: $exe"
 }
 
 Write-Host ""
-Write-Host "Готово. Файлы в dist\:"
+Write-Host "Done. Files in dist\:"
 Get-ChildItem dist | Format-Table Name, Length

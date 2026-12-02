@@ -95,6 +95,12 @@ if [[ -f "$ROOT/assets/icon.png" ]]; then
     COMMON+=(--add-data "$ROOT/assets/icon.png:assets")
 fi
 
+# На некоторых системах хук PyInstaller не находит плагины Qt сам.
+QT_PLUGINS="$("$PYBIN" -c 'from PySide6.QtCore import QLibraryInfo; print(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))' 2>/dev/null || true)"
+if [[ -n "$QT_PLUGINS" && -d "$QT_PLUGINS" ]]; then
+    COMMON+=(--add-data "$QT_PLUGINS:PySide6/Qt/plugins")
+fi
+
 build_variant() {
     local variant="$1"
     local args=(
