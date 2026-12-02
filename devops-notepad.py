@@ -133,6 +133,14 @@ CONFIG_DIR = config_dir()
 DATA_FILE = CONFIG_DIR / "notes.json"
 
 
+def resource_path(relative):
+    """Путь к файлу ресурса и в исходниках, и внутри собранного бинарника."""
+    base = getattr(sys, "_MEIPASS", None)
+    if base is None:
+        base = os.path.dirname(os.path.abspath(__file__))
+    return Path(base) / relative
+
+
 # ------------------------------------------------------------------- темы
 
 
@@ -891,6 +899,14 @@ class DevopsNotepad(QMainWindow):
         return max(low, min(value, high))
 
     def _make_icon(self):
+        for candidate in (
+            resource_path("assets/icon.png"),
+            Path(__file__).resolve().parent / "assets" / "icon.png",
+        ):
+            if candidate.exists():
+                icon = QIcon(str(candidate))
+                if not icon.isNull():
+                    return icon
         icon = QIcon.fromTheme("accessories-text-editor")
         if not icon.isNull():
             return icon
@@ -1816,7 +1832,51 @@ def detect_language(text):
 # ------------------------------------------------------------------- запуск
 
 
+def run_self_check():
+    """Проверить, что в собранном бинарнике есть нужные зависимости."""
+    problems = []
+    if not HAS_PYGMENTS:
+        problems.append("Pygments")
+    elif lexer_for_language("yaml") is None:
+        problems.append("лексер YAML")
+
+    if not HAS_MARKDOWN:
+        problems.append("markdown")
+    else:
+        sample = render_markdown_html(
+            "# Проверка\n\n**ok**", markdown_palette(False), False
+        )
+        if "<h1>" not in sample or "**ok**" in sample:
+            problems.append("разбор Markdown")
+
+    # Проверяем, что в сборке есть платформа Qt (без реального экрана).
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    try:
+        qt_app = QApplication.instance() or QApplication([])
+        probe = QWidget()
+        probe.resize(24, 24)
+        probe.show()
+        qt_app.processEvents()
+        probe.close()
+    except Exception as exc:
+        problems.append(f"Qt: {exc}")
+
+    print(f"{APP_NAME} {APP_VERSION}")
+    print(f"Конфигурация: {DATA_FILE}")
+    if problems:
+        print("Не хватает: " + ", ".join(problems))
+        return 1
+    print("Проверка зависимостей: ok")
+    return 0
+
+
 def main():
+    if "--version" in sys.argv:
+        print(APP_VERSION)
+        return
+    if "--check" in sys.argv:
+        sys.exit(run_self_check())
+
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(APP_VERSION)

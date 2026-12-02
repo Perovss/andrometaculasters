@@ -76,6 +76,54 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Autostart
 Скрипт создаёт виртуальное окружение в `%LOCALAPPDATA%\Andrometaculasters`,
 ярлык в меню «Пуск» и, при желании, в автозагрузке.
 
+## Готовые бинарники
+
+Приложение можно собрать в бинарник через PyInstaller — тогда Python на машине
+не нужен.
+
+### Скачать
+
+GitHub Actions собирает Linux, Windows и macOS при пуше тега `v*` (например,
+`v2.0.0`) или вручную: вкладка **Actions → Build binaries → Run workflow**.
+Файлы лежат в артефактах запуска, а для тега — в GitHub Release.
+
+- `...-onedir.tar.gz` / `.zip` — папка с приложением, быстрый старт
+  (рекомендуется);
+- `...-onefile...` / `.exe` — один файл, при запуске распаковывается во
+  временную папку и стартует чуть дольше;
+- на macOS в обоих архивах лежит `.app`.
+
+Linux-бинарник рассчитан на glibc 2.35+ (Ubuntu 22.04 и новее) — это требование
+самого PySide6. macOS-сборка в CI — Apple Silicon (`arm64`); для Intel соберите
+на Intel-маке или добавьте `macos-15-intel` в матрицу workflow.
+
+### Собрать самому
+
+Linux/macOS:
+
+```bash
+./build.sh
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+Скрипты создают окружение `.build-venv`, ставят PyInstaller и складывают
+результат в `dist/`. Windows-бинарник собирается только на Windows, macOS —
+только на macOS. Готовый бинарник можно проверить командой
+`Andrometaculasters --check` (код возврата `0` — всё на месте).
+
+### Подписи и предупреждения
+
+- Windows SmartScreen может предупредить, если бинарник не подписан.
+- macOS Gatekeeper: для неподписанного `.app` — правый клик → «Открыть» либо
+  `xattr -dr com.apple.quarantine Andrometaculasters.app`.
+- Linux: нужны те же системные библиотеки, что и для pip-версии
+  (`libxcb-cursor0` и т.п.).
+
 ## Горячие клавиши
 
 | Клавиши | Действие |
@@ -144,6 +192,9 @@ pip install -r requirements.txt
 - **Pygments** — подсветка синтаксиса;
 - **markdown** — предпросмотр Markdown.
 
+Для сборки бинарников дополнительно нужен **PyInstaller** — его автоматически
+ставят `build.sh` и `build.ps1`.
+
 На Ubuntu/Debian для Qt может понадобиться:
 
 ```bash
@@ -164,4 +215,7 @@ QT_QPA_PLATFORM=xcb python devops-notepad.py
 - `requirements.txt` — Python-зависимости;
 - `install.sh` — установка на Linux/macOS;
 - `install.ps1` — установка на Windows;
+- `build.sh`, `build.ps1` — сборка бинарников;
+- `assets/` — иконки и их генератор;
+- `.github/workflows/build.yml` — сборка бинарников в GitHub Actions;
 - `devops-notepad.desktop` — ярлык для Linux.

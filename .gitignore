@@ -6,6 +6,12 @@ __pycache__/
 # Виртуальные окружения
 .venv/
 venv/
+.build-venv/
+
+# Сборка бинарников
+build/
+dist/
+assets/icon.icns
 
 # Временные файлы
 *.tmp

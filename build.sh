@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Сборка бинарников Andrometaculasters для Linux и macOS через PyInstaller.
+#
+# Создаёт dist/:
+#   * <Name>-<version>-<os>-<arch>-onedir.tar.gz|zip  — папка с приложением;
+#   * <Name>-<version>-<os>-<arch>-onefile.tar.gz|zip — один файл.
+#   На macOS оба варианта упакованы как .app.
+#
+# Ключи/переменные:
+#   PYTHON=python3.12   интерпретатор для сборки (по умолчанию python3)
+#   SKIP_VENV=1         не создавать .build-venv, использовать текущий Python
+#   --help              показать эту справку
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")"
+ROOT="$(pwd)"
+
+NAME="Andrometaculasters"
+VERSION="$(sed -n 's/^APP_VERSION = "\(.*\)"$/\1/p' devops-notepad.py | head -n 1)"
+if [[ -z "$VERSION" ]]; then
+    echo "Не удалось определить версию из devops-notepad.py" >&2
+    exit 1
+fi
+
+OS="$(uname -s)"
+PYTHON="${PYTHON:-python3}"
+ARCH="$(uname -m)"
+case "$ARCH" in
+    x86_64|amd64) ARCH="x86_64" ;;
+    arm64|aarch64) ARCH="arm64" ;;
+esac
+
+usage() {
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        --help|-h) usage; exit 0 ;;
+        *) echo "Неизвестный ключ: $arg" >&2; usage; exit 2 ;;
+    esac
+done
+
+if ! command -v "$PYTHON" >/dev/null 2>&1; then
+    echo "Не найден $PYTHON. Установите Python 3.9+." >&2
+    exit 1
+fi
+
+# --- зависимости ------------------------------------------------------------
+VENV_DIR=".build-venv"
+if [[ "${SKIP_VENV:-0}" == "1" ]]; then
+    PYBIN="$PYTHON"
+else
+    if [[ ! -x "$VENV_DIR/bin/python" ]]; then
+        echo "Создаю окружение сборки: $VENV_DIR"
+        "$PYTHON" -m venv "$VENV_DIR"
+    fi
+    PYBIN="$VENV_DIR/bin/python"
+    "$PYBIN" -m pip install --quiet --upgrade pip
+    echo "Устанавливаю зависимости сборки…"
+    "$PYBIN" -m pip install --quiet -r requirements.txt "pyinstaller>=6.10"
+fi
+
+# --- иконка -----------------------------------------------------------------
+ICON="$ROOT/assets/icon.png"
+if [[ "$OS" == "Darwin" ]]; then
+    if [[ ! -f "$ROOT/assets/icon.icns" ]]; then
+        echo "Генерирую assets/icon.icns…"
+        ICONSET="$ROOT/build/icon.iconset"
+        rm -rf "$ICONSET"
+        mkdir -p "$ICONSET"
+        for size in 16 32 128 256 512; do
+            sips -z "$size" "$size" "$ROOT/assets/icon.png" \
+                --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+            sips -z "$((size * 2))" "$((size * 2))" "$ROOT/assets/icon.png" \
+                --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+        done
+        iconutil -c icns "$ICONSET" -o "$ROOT/assets/icon.icns"
+    fi
+    ICON="$ROOT/assets/icon.icns"
+fi
+
+rm -rf build dist
+
+COMMON=(
+    --noconfirm
+    --clean
+    --name "$NAME"
+    --collect-all pygments
+    --collect-all markdown
+    --exclude-module tkinter
+    --icon "$ICON"
+)
+if [[ -f "$ROOT/assets/icon.png" ]]; then
+    COMMON+=(--add-data "$ROOT/assets/icon.png:assets")
+fi
+
+build_variant() {
+    local variant="$1"
+    local args=(
+        "${COMMON[@]}"
+        --distpath "dist/$variant"
+        --workpath "build/$variant"
+        --specpath "build/spec-$variant"
+    )
+    if [[ "$OS" == "Darwin" ]]; then
+        args+=(--windowed --osx-bundle-identifier "com.andrometaculasters.app")
+    fi
+    if [[ "$variant" == "onefile" ]]; then
+        args+=(--onefile)
+    fi
+    args+=("$ROOT/devops-notepad.py")
+    echo "Сборка ($variant)…"
+    "$PYBIN" -m PyInstaller "${args[@]}"
+}
+
+check_variant() {
+    local variant="$1"
+    local binary=""
+    if [[ -x "dist/$variant/$NAME.app/Contents/MacOS/$NAME" ]]; then
+        binary="dist/$variant/$NAME.app/Contents/MacOS/$NAME"
+    elif [[ -f "dist/$variant/$NAME" && -x "dist/$variant/$NAME" ]]; then
+        binary="dist/$variant/$NAME"
+    elif [[ -x "dist/$variant/$NAME/$NAME" ]]; then
+        binary="dist/$variant/$NAME/$NAME"
+    fi
+    if [[ -z "$binary" ]]; then
+        echo "Не найден бинарник для проверки ($variant)" >&2
+        return 1
+    fi
+    echo "Проверка ($variant): $binary --check"
+    "$binary" --check
+}
+
+build_variant onedir
+build_variant onefile
+
+check_variant onedir
+check_variant onefile
+
+# --- упаковка ---------------------------------------------------------------
+if [[ "$OS" == "Darwin" ]]; then
+    for variant in onedir onefile; do
+        if [[ -d "dist/$variant/$NAME.app" ]]; then
+            ditto -c -k --sequesterRsrc --keepParent \
+                "dist/$variant/$NAME.app" \
+                "dist/${NAME}-${VERSION}-macos-${ARCH}-${variant}.zip"
+        elif [[ -x "dist/$variant/$NAME" ]]; then
+            ditto -c -k --sequesterRsrc --keepParent \
+                "dist/$variant/$NAME" \
+                "dist/${NAME}-${VERSION}-macos-${ARCH}-${variant}.zip"
+        fi
+    done
+else
+    tar -czf "dist/${NAME}-${VERSION}-linux-${ARCH}-onedir.tar.gz" \
+        -C dist/onedir "$NAME"
+    tar -czf "dist/${NAME}-${VERSION}-linux-${ARCH}-onefile.tar.gz" \
+        -C dist/onefile "$NAME"
+fi
+
+echo
+echo "Готово. Файлы в dist/:"
+ls -lh dist
