@@ -28,6 +28,7 @@ from PySide6.QtGui import (
     QColor,
     QDrag,
     QFont,
+    QGuiApplication,
     QFontDatabase,
     QIcon,
     QImage,
@@ -2593,7 +2594,7 @@ def run_self_check():
     # Проверяем, что в сборке есть платформа Qt (без реального экрана).
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     try:
-        qt_app = QApplication.instance() or QApplication([])
+        qt_app = QGuiApplication.instance() or QGuiApplication([])
         probe = QWidget()
         probe.resize(24, 24)
         probe.show()
