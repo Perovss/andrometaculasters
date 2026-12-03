@@ -2609,6 +2609,7 @@ def run_self_check():
         sys.stderr.flush()
     except Exception:
         pass
+    _check_mark("MARK done ok=%s problems=%s" % (ok, ",".join(problems)))
     os._exit(0 if ok else 1)
 
 
