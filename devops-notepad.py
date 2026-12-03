@@ -66,7 +66,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "Andrometaculasters"
-APP_VERSION = "2.2.4"
+APP_VERSION = "2.2.6"
 AUTOSAVE_DELAY_MS = 700
 DETECT_DELAY_MS = 1500
 PREVIEW_DELAY_MS = 300
@@ -2584,11 +2584,15 @@ def run_self_check():
 
     print(f"{APP_NAME} {APP_VERSION}")
     print(f"Конфигурация: {DATA_FILE}")
+    ok = not problems
     if problems:
         print("Не хватает: " + ", ".join(problems))
-        return 1
-    print("Проверка зависимостей: ok")
-    return 0
+    else:
+        print("Проверка зависимостей: ok")
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # Принудительно завершаем: на Windows окно Qt может не закрыться самостоятельно.
+    os._exit(0 if ok else 1)
 
 
 def main():
@@ -2596,7 +2600,8 @@ def main():
         print(APP_VERSION)
         return
     if "--check" in sys.argv:
-        sys.exit(run_self_check())
+        run_self_check()
+        os._exit(3)
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
