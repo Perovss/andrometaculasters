@@ -126,18 +126,28 @@ function Test-Variant([string]$kind) {
     if (-not (Test-Path -LiteralPath $exe)) { throw "Binary not found ($kind): $exe" }
     Write-Host "Checking ($kind): $exe --check"
     Write-Host "::notice::Checking ($kind)"
+    $checkLog = Join-Path $env:RUNNER_TEMP "androm-check-$kind.log"
+    $env:ANDROM_CHECK_LOG = $checkLog
+    Remove-Item -LiteralPath $checkLog -ErrorAction SilentlyContinue
     $proc = Start-Process -FilePath $exe -ArgumentList "--check" -PassThru -NoNewWindow
     $deadline = (Get-Date).AddSeconds(150)
     while (-not $proc.HasExited -and ((Get-Date) -lt $deadline)) {
         Start-Sleep -Milliseconds 250
     }
     if (-not $proc.HasExited) {
-        Write-Host "::error::Self-check did not exit in time ($kind)"
+        $mark = ""
+        if (Test-Path -LiteralPath $checkLog) {
+            $mark = ((Get-Content -LiteralPath $checkLog -Raw) -join " | ").Trim()
+        }
         Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-        throw "Self-check timed out ($kind)"
+        throw "Self-check timed out ($kind): $mark"
     }
     $proc.WaitForExit()
-    if ($proc.ExitCode -ne 0) { throw "Self-check failed ($kind), exit code $($proc.ExitCode)" }
+    $markOut = ""
+    if (Test-Path -LiteralPath $checkLog) {
+        $markOut = ((Get-Content -LiteralPath $checkLog -Raw) -join " | ").Trim()
+    }
+    if ($proc.ExitCode -ne 0) { throw "Self-check failed ($kind), exit code $($proc.ExitCode): $markOut" }
 }
 
 if ($Variant -in @("all", "onedir")) {

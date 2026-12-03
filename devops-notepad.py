@@ -2553,8 +2553,24 @@ def detect_language(text):
 # ------------------------------------------------------------------- запуск
 
 
+_CHECK_LOG_PATH = os.environ.get("ANDROM_CHECK_LOG")
+
+
+def _check_mark(msg):
+    """Маркер прогресса для self-check (для CI: пишется в файл по env)."""
+    if _CHECK_LOG_PATH:
+        try:
+            with open(_CHECK_LOG_PATH, "a", encoding="utf-8") as fh:
+                fh.write(msg + "\n")
+                fh.flush()
+                os.fsync(fh.fileno())
+        except Exception:
+            pass
+
+
 def run_self_check():
     """Проверить, что в собранном бинарнике есть нужные зависимости."""
+    _check_mark("MARK start")
     problems = []
     if not HAS_PYGMENTS:
         problems.append("Pygments")
@@ -2570,6 +2586,7 @@ def run_self_check():
         if "<h1>" not in sample or "**ok**" in sample:
             problems.append("разбор Markdown")
 
+    _check_mark("MARK before_qt")
     # Проверяем, что в сборке есть платформа Qt (без реального экрана).
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     try:
@@ -2581,6 +2598,7 @@ def run_self_check():
         probe.close()
     except Exception as exc:
         problems.append(f"Qt: {exc}")
+    _check_mark("MARK qt_done")
 
     print(f"{APP_NAME} {APP_VERSION}")
     print(f"Конфигурация: {DATA_FILE}")
@@ -2591,6 +2609,7 @@ def run_self_check():
         print("Проверка зависимостей: ok")
     sys.stdout.flush()
     sys.stderr.flush()
+    _check_mark("MARK before_exit")
     # Принудительно завершаем: на Windows окно Qt может не закрыться самостоятельно.
     os._exit(0 if ok else 1)
 
