@@ -120,7 +120,7 @@ function Build-Variant([string]$kind) {
 function Test-Variant([string]$kind) {
     # onedir: dist\<kind>\<Name>\<Name>.exe, onefile: dist\<kind>\<Name>.exe
     $exe = Join-Path (Join-Path (Join-Path "dist" $kind) $Name) "$Name.exe"
-    if ($kind -eq "onefile") {
+    if ($kind -eq "onefile" -or $kind -eq "check-onefir") {
         $exe = Join-Path (Join-Path "dist" $kind) "$Name.exe"
     }
     if (-not (Test-Path -LiteralPath $exe)) { throw "Binary not found ($kind): $exe" }
@@ -137,6 +137,27 @@ function Test-Variant([string]$kind) {
     }
     if ($exitCode -ne 0) { throw "Self-check failed ($kind), exit code $exitCode: $markOut" }
 }
+
+function Build-CheckVariant([string]$kind) {
+    # Проверочные бинарники собираем с --console: они не имеют окна и чище
+    # подходят для headless self-check (на Linux проверка уже так собиралась).
+    $pyArgs = $common + @(
+        "--console",
+        "--distpath", (Join-Path "dist" $kind),
+        "--workpath", (Join-Path "build" $kind),
+        "--specpath", (Join-Path "build" "spec-$kind")
+    )
+    if ($kind -eq "check-onefir") { $pyArgs += "--onefile" }
+    $pyArgs += (Join-Path $root "devops-notepad.py")
+    Write-Host "Building ($kind)..."
+    Write-Host "::notice::Building ($kind)"
+    & $venvPython -m PyInstaller @pyArgs
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed ($kind)" }
+    Test-Variant "$kind"
+}
+
+Build-CheckVariant "check-onedir"
+Build-CheckVariant "check-onefir"
 
 if ($Variant -in @("all", "onedir")) {
     Build-Variant "onedir"
