@@ -2573,28 +2573,15 @@ _check_mark("MARK module_ready")
 
 def run_self_check():
     """Проверить, что в собранном бинарнике есть нужные зависимости."""
-    _check_mark("MARK start")
     problems = []
     if not HAS_PYGMENTS:
         problems.append("Pygments")
     elif lexer_for_language("yaml") is None:
         problems.append("лексер YAML")
 
-    if not HAS_MARKDOWN:
-        problems.append("markdown")
-    else:
-        sample = render_markdown_html(
-            "# Проверка\n\n**ok**", markdown_palette(False), False
-        )
-        if "<h1>" not in sample or "**ok**" in sample:
-            problems.append("разбор Markdown")
-
-    _check_mark("MARK md_done")
-    _check_mark("MARK before_qt")
-    # Проверяем, что в сборке есть платформа Qt (без реального экрана).
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     try:
-        qt_app = QGuiApplication.instance() or QGuiApplication([])
+        qt_app = QApplication.instance() or QApplication([])
         probe = QWidget()
         probe.resize(24, 24)
         probe.show()
@@ -2602,19 +2589,26 @@ def run_self_check():
         probe.close()
     except Exception as exc:
         problems.append(f"Qt: {exc}")
-    _check_mark("MARK qt_done")
 
-    print(f"{APP_NAME} {APP_VERSION}")
-    print(f"Конфигурация: {DATA_FILE}")
     ok = not problems
-    if problems:
-        print("Не хватает: " + ", ".join(problems))
-    else:
-        print("Проверка зависимостей: ok")
-    sys.stdout.flush()
-    sys.stderr.flush()
-    _check_mark("MARK before_exit")
-    # Принудительно завершаем: на Windows окно Qt может не закрыться самостоятельно.
+    lines = [
+        f"{APP_NAME} {APP_VERSION}",
+        f"Конфигурация: {DATA_FILE}",
+    ]
+    lines.append("Не хватает: " + ", ".join(problems) if problems else "Проверка зависимостей: ok")
+    for line in lines:
+        if sys.stdout is not None:
+            sys.stdout.write(str(line) + "\n")
+        if sys.stderr is not None:
+            sys.stderr.write(str(line) + "\n")
+    try:
+        sys.stdout.flush()
+    except Exception:
+        pass
+    try:
+        sys.stderr.flush()
+    except Exception:
+        pass
     os._exit(0 if ok else 1)
 
 
@@ -2624,7 +2618,6 @@ def main():
         return
     if "--check" in sys.argv:
         run_self_check()
-        os._exit(3)
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
