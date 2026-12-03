@@ -2588,6 +2588,7 @@ def run_self_check():
         if "<h1>" not in sample or "**ok**" in sample:
             problems.append("разбор Markdown")
 
+    _check_mark("MARK md_done")
     _check_mark("MARK before_qt")
     # Проверяем, что в сборке есть платформа Qt (без реального экрана).
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
