@@ -2580,13 +2580,11 @@ def run_self_check():
         problems.append("лексер YAML")
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    qt_app = None
     try:
         qt_app = QApplication.instance() or QApplication([])
-        probe = QWidget()
-        probe.resize(24, 24)
-        probe.show()
         qt_app.processEvents()
-        probe.close()
+        qt_app.quit()
     except Exception as exc:
         problems.append(f"Qt: {exc}")
 
