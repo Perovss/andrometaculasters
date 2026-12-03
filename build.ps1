@@ -67,13 +67,14 @@ if (-not $pythonExe) {
 $venvDir = ".build-venv"
 $venvPython = Join-Path $venvDir "Scripts\python.exe"
 if (-not $NoDeps) {
+    Write-Host "::notice::Creating build venv"
     if (-not (Test-Path -LiteralPath $venvPython)) {
         Write-Host "Creating build venv: $venvDir"
         & $pythonExe @pythonPrefix -m venv $venvDir
         if ($LASTEXITCODE -ne 0) { throw "python -m venv failed" }
     }
-    & $venvPython -m pip install --quiet --upgrade pip
     Write-Host "Installing build dependencies..."
+    & $venvPython -m pip install --quiet --upgrade pip
     & $venvPython -m pip install --quiet -r requirements.txt "pyinstaller>=6.10"
     if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 } elseif (-not (Test-Path -LiteralPath $venvPython)) {
@@ -125,7 +126,10 @@ function Test-Variant([string]$kind) {
     if (-not (Test-Path -LiteralPath $exe)) { throw "Binary not found ($kind): $exe" }
     Write-Host "Checking ($kind): $exe --check"
     Write-Host "::notice::Checking ($kind)"
-    $proc = Start-Process -FilePath $exe -ArgumentList "--check" -Wait -PassThru -NoNewWindow
+    $proc = Start-Process -FilePath $exe -ArgumentList "--check" -PassThru -NoNewWindow
+    $exited = $proc.WaitForExit(180000)
+    if (-not $exited) { throw "Self-check timed out ($kind)" }
+    $proc.WaitForExit()
     if ($proc.ExitCode -ne 0) { throw "Self-check failed ($kind), exit code $($proc.ExitCode)" }
 }
 
@@ -158,6 +162,7 @@ if (Test-Path -LiteralPath "dist\onefile\$Name.exe") {
     Write-Host "File: $exe"
 }
 
+Write-Host "::notice::Done"
 Write-Host ""
 Write-Host "Done. Files in dist\:"
 Get-ChildItem dist | Format-Table Name, Length

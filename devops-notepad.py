@@ -66,7 +66,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "Andrometaculasters"
-APP_VERSION = "2.2.2"
+APP_VERSION = "2.2.3"
 AUTOSAVE_DELAY_MS = 700
 DETECT_DELAY_MS = 1500
 PREVIEW_DELAY_MS = 300
