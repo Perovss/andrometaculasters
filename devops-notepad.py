@@ -20,12 +20,13 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QMimeData, QObject, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
     QClipboard,
     QColor,
+    QDrag,
     QFont,
     QFontDatabase,
     QIcon,
@@ -33,6 +34,7 @@ from PySide6.QtGui import (
     QKeySequence,
     QPainter,
     QPalette,
+    QPen,
     QPixmap,
     QSyntaxHighlighter,
     QTextCharFormat,
@@ -51,6 +53,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPlainTextEdit,
+    QSlider,
     QSpinBox,
     QSplitter,
     QTabBar,
@@ -63,12 +66,15 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "Andrometaculasters"
-APP_VERSION = "2.1.0"
+APP_VERSION = "2.2.0"
 AUTOSAVE_DELAY_MS = 700
 DETECT_DELAY_MS = 1500
 PREVIEW_DELAY_MS = 300
 # Задержка закрытия по «×»: за это время успевает прийти двойной клик.
 TAB_CLOSE_MARGIN_MS = 150
+# MIME-тип для перетаскивания вкладки между панелями.
+TAB_MIME = "application/x-andrometaculasters-tab"
+MIN_OPACITY = 30
 
 # Необязательные зависимости: без них приложение продолжает работать.
 try:
@@ -279,7 +285,7 @@ def app_stylesheet(p):
     QPushButton:checked, QToolButton:checked {{ background-color: {p['accent']}; color: #ffffff; }}
     QTabWidget::pane {{ border: 1px solid {p['border']}; top: -1px; }}
     QTabBar {{ background: transparent; }}
-    QTabBar::close-button {{ background: transparent; }}
+    QTabBar::close-button {{ background: transparent; image: none; }}
     QSplitter::handle {{ background-color: {p['border']}; }}
     QSplitter::handle:horizontal {{ width: 4px; }}
     QTextBrowser {{
@@ -529,6 +535,7 @@ class CodeEditor(QPlainTextEdit):
     def __init__(self, font, colors, parent=None):
         super().__init__(parent)
         self.theme_colors = colors
+        self.image_paste_handler = None
         self.line_number_area = LineNumberArea(self)
         self.setFont(font)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
@@ -543,6 +550,17 @@ class CodeEditor(QPlainTextEdit):
         self.apply_font(font)
         self.update_line_number_area_width(0)
         self.highlight_current_line()
+
+    def insertFromMimeData(self, source):
+        """Ctrl+V с картинкой сохраняет её как скриншот заметки."""
+        if source.hasImage() and self.image_paste_handler is not None:
+            image = source.imageData()
+            if isinstance(image, QPixmap):
+                image = image.toImage()
+            if isinstance(image, QImage) and not image.isNull():
+                self.image_paste_handler(image)
+                return
+        super().insertFromMimeData(source)
 
     def apply_font(self, font):
         self.setFont(font)
@@ -651,18 +669,42 @@ class ColorTabBar(QTabBar):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._colors = []
+        self._note_ids = []
         self._hover_index = -1
+        self._drag_index = -1
+        self._drag_start = None
+        self.pane = "left"
+        self.drop_handler = None
         self.setDrawBase(False)
         self.setExpanding(False)
         self.setElideMode(Qt.TextElideMode.ElideNone)
         self.setUsesScrollButtons(True)
         self.setMovable(False)
         self.setMouseTracking(True)
+        self.setAcceptDrops(True)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
 
-    def set_colors(self, colors):
+    def set_colors(self, colors, note_ids=None):
         self._colors = list(colors)
+        if note_ids is not None:
+            self._note_ids = list(note_ids)
         self.update()
+
+    def close_rect(self, index):
+        """Область крестика закрытия — там же, где невидимая кнопка QTabBar."""
+        button = self.tabButton(index, QTabBar.ButtonPosition.RightSide)
+        if button is not None and button.isVisible():
+            rect = button.geometry()
+            if rect.isValid() and rect.width() >= 12 and rect.height() >= 12:
+                return rect
+        rect = self.tabRect(index)
+        size = 18
+        return QRect(
+            rect.right() - size - 5,
+            rect.center().y() - size // 2,
+            size,
+            size,
+        )
 
     def _color_for(self, index):
         if 0 <= index < len(self._colors):
@@ -715,6 +757,31 @@ class ColorTabBar(QTabBar):
                 text,
             )
 
+            if self.tabsClosable():
+                close_rect = self.close_rect(index)
+                if hovered:
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(QColor(255, 255, 255, 55))
+                    painter.drawEllipse(close_rect.adjusted(2, 2, -2, -2))
+                pen = QPen(contrast_color(color))
+                pen.setWidthF(1.8)
+                pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+                painter.setPen(pen)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                inset = 6
+                painter.drawLine(
+                    close_rect.left() + inset,
+                    close_rect.top() + inset,
+                    close_rect.right() - inset,
+                    close_rect.bottom() - inset,
+                )
+                painter.drawLine(
+                    close_rect.left() + inset,
+                    close_rect.bottom() - inset,
+                    close_rect.right() - inset,
+                    close_rect.top() + inset,
+                )
+
     def mouseMoveEvent(self, event):
         index = self.tabAt(event.position().toPoint())
         if index != self._hover_index:
@@ -727,6 +794,73 @@ class ColorTabBar(QTabBar):
             self._hover_index = -1
             self.update()
         super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            index = self.tabAt(event.position().toPoint())
+            self._drag_index = index
+            self._drag_start = event.position().toPoint()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._drag_index = -1
+        self._drag_start = None
+        super().mouseReleaseEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (
+            event.buttons() & Qt.MouseButton.LeftButton
+            and self._drag_index >= 0
+            and self._drag_start is not None
+            and 0 <= self._drag_index < len(self._note_ids)
+        ):
+            moved = (
+                event.position().toPoint() - self._drag_start
+            ).manhattanLength()
+            if moved >= QApplication.startDragDistance():
+                self.start_tab_drag(self._drag_index, event.position().toPoint())
+        index = self.tabAt(event.position().toPoint())
+        if index != self._hover_index:
+            self._hover_index = index
+            self.update()
+        super().mouseMoveEvent(event)
+
+    def start_tab_drag(self, index, position):
+        note_id = self._note_ids[index]
+        rect = self.tabRect(index)
+        self._drag_index = -1
+        self._drag_start = None
+        drag = QDrag(self)
+        mime = QMimeData()
+        mime.setData(TAB_MIME, note_id.encode("utf-8"))
+        drag.setMimeData(mime)
+        drag.setPixmap(self.grab(rect))
+        drag.setHotSpot(position - rect.topLeft())
+        drag.exec(Qt.DropAction.MoveAction)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat(TAB_MIME):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasFormat(TAB_MIME):
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        if not event.mimeData().hasFormat(TAB_MIME):
+            super().dropEvent(event)
+            return
+        note_id = bytes(event.mimeData().data(TAB_MIME)).decode("utf-8")
+        index = self.tabAt(event.position().toPoint())
+        if index < 0:
+            index = self.count()
+        if self.drop_handler is not None:
+            self.drop_handler(note_id, self.pane, index)
+        event.acceptProposedAction()
 
 
 class TabCloseButtonFilter(QObject):
@@ -763,6 +897,9 @@ class DevopsNotepad(QMainWindow):
         self.token_formats = {}
         self._closing = False
         self.active_pane = "left"
+        self.opacity_value = 100
+        self.split_view = False
+        self._restore_split_visible = False
 
         self.editor_font = QFontDatabase.systemFont(
             QFontDatabase.SystemFont.FixedFont
@@ -794,13 +931,24 @@ class DevopsNotepad(QMainWindow):
         except (TypeError, ValueError):
             self.font_size = 12
         self.font_size = max(9, min(24, self.font_size))
+        try:
+            self.opacity_value = int(state.get("opacity", 100))
+        except (TypeError, ValueError):
+            self.opacity_value = 100
+        self.opacity_value = max(MIN_OPACITY, min(100, self.opacity_value))
         self.editor_font.setPointSize(self.font_size)
         self.dark = self.resolve_dark()
 
         self.build_ui()
         self.apply_theme(self.theme, save=False)
 
-        for tab_data in state["tabs"]:
+        tabs_state = state["tabs"]
+        if tabs_state and not any(
+            (tab.get("pane") or "left") == "left" for tab in tabs_state
+        ):
+            # Левая панель не должна оставаться пустой после перезапуска.
+            tabs_state[0]["pane"] = "left"
+        for tab_data in tabs_state:
             self.add_tab(
                 title=tab_data.get("title") or "Буфер",
                 content=tab_data.get("content", ""),
@@ -818,10 +966,24 @@ class DevopsNotepad(QMainWindow):
         self.refresh_tab_colors()
         page = self._clamp(int(state.get("active", 0)), 0, len(self.tabs) - 1)
         self.tabs_widget.setCurrentIndex(page)
-        self.on_tab_changed(page, "left")
         if self.pane_widget("right").count() > 0:
-            self.pane_widget("right").setVisible(True)
+            right_page = self._clamp(
+                int(state.get("active_right", 0)),
+                0,
+                self.pane_widget("right").count() - 1,
+            )
+            self.pane_widget("right").setCurrentIndex(right_page)
+            self.split_view = True
+            self._restore_split_visible = True
+            self.split_editor_action.blockSignals(True)
             self.split_editor_action.setChecked(True)
+            self.split_editor_action.blockSignals(False)
+        active_pane = state.get("active_pane", "left")
+        if active_pane == "right" and self.pane_widget("right").count() == 0:
+            active_pane = "left"
+        self.active_pane = active_pane if active_pane in ("left", "right") else "left"
+        active_widget = self.pane_widget(self.active_pane)
+        self.on_tab_changed(active_widget.currentIndex(), self.active_pane)
         self.restore_geometry(state)
         self.keep_action.setChecked(bool(state.get("keep_above", False)))
 
@@ -831,6 +993,9 @@ class DevopsNotepad(QMainWindow):
         default = {
             "tabs": [],
             "active": 0,
+            "active_right": 0,
+            "active_pane": "left",
+            "opacity": 100,
             "keep_above": False,
             "theme": "system",
             "font_size": 12,
@@ -867,8 +1032,18 @@ class DevopsNotepad(QMainWindow):
         """Атомарная запись; файл с возможными токенами доступен только владельцу."""
         try:
             CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-            tabs = []
+            ordered = []
+            for pane in ("left", "right"):
+                widget = self.pane_widget(pane)
+                for index in range(widget.count()):
+                    note = self.note_for_page(widget.widget(index))
+                    if note is not None and note not in ordered:
+                        ordered.append(note)
             for note in self.tabs:
+                if note not in ordered:
+                    ordered.append(note)
+            tabs = []
+            for note in ordered:
                 editor = note["editor"]
                 tabs.append(
                     {
@@ -890,6 +1065,9 @@ class DevopsNotepad(QMainWindow):
                 "saved_at": datetime.now().isoformat(timespec="seconds"),
                 "tabs": tabs,
                 "active": self.tabs_widget.currentIndex(),
+                "active_right": self.tabs_widget_right.currentIndex(),
+                "active_pane": self.current_pane(),
+                "opacity": self.opacity_value,
                 "keep_above": self.keep_action.isChecked(),
                 "theme": self.theme,
                 "font_size": self.font_size,
@@ -1064,6 +1242,15 @@ class DevopsNotepad(QMainWindow):
         self.font_spin.valueChanged.connect(self.on_font_changed)
         row2.addWidget(self.font_spin)
 
+        row2.addWidget(QLabel("Прозрачность:"))
+        self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.opacity_slider.setRange(MIN_OPACITY, 100)
+        self.opacity_slider.setValue(self.opacity_value)
+        self.opacity_slider.setFixedWidth(105)
+        self.opacity_slider.setToolTip("Прозрачность окна: 30–100%")
+        self.opacity_slider.valueChanged.connect(self.on_opacity_changed)
+        row2.addWidget(self.opacity_slider)
+
         top_layout.addLayout(row2)
         outer.addWidget(top)
 
@@ -1093,9 +1280,13 @@ class DevopsNotepad(QMainWindow):
         finally:
             self.updating_ui = False
         self.apply_font_size(self.font_size, save=False)
+        self.setWindowOpacity(self.opacity_value / 100.0)
 
     def _make_tab_widget(self, pane):
         widget = QTabWidget()
+        widget.setProperty("pane", pane)
+        widget.setAcceptDrops(True)
+        widget.installEventFilter(self)
         widget.setTabBar(ColorTabBar(widget))
         widget.setTabsClosable(True)
         widget.setDocumentMode(True)
@@ -1349,17 +1540,31 @@ class DevopsNotepad(QMainWindow):
         if save:
             self.schedule_save()
 
+    def on_opacity_changed(self, value):
+        self.opacity_value = self._clamp(int(value), MIN_OPACITY, 100)
+        self.setWindowOpacity(self.opacity_value / 100.0)
+        if self.updating_ui:
+            return
+        self.status_left.setText(f"Прозрачность окна: {self.opacity_value}%")
+        self.schedule_save()
+
     # --------------------------------------------------------- вкладки
 
     def refresh_tab_colors(self):
         for pane in ("left", "right"):
             widget = self.pane_widget(pane)
-            colors = [
-                note.get("color") or "#4a90e2"
-                for note in self.tabs
-                if note.get("pane", "left") == pane
-            ]
-            widget.tabBar().set_colors(colors)
+            notes = []
+            for index in range(widget.count()):
+                note = self.note_for_page(widget.widget(index))
+                if note is not None:
+                    notes.append(note)
+            bar = widget.tabBar()
+            bar.set_colors(
+                [note.get("color") or "#4a90e2" for note in notes],
+                [note["id"] for note in notes],
+            )
+            bar.pane = pane
+            bar.drop_handler = self.on_tab_dropped
 
     def pane_widget(self, pane):
         return self.tabs_widget_right if pane == "right" else self.tabs_widget
@@ -1417,6 +1622,9 @@ class DevopsNotepad(QMainWindow):
 
         note["editor"] = CodeEditor(self.editor_font, editor_palette(self.dark))
         note["editor"].setPlainText(content or "")
+        note["editor"].image_paste_handler = (
+            lambda image, n=note: self.add_screenshot_image(n, image)
+        )
         note["highlighter"] = PygmentsHighlighter(note["editor"].document())
 
         note["splitter"] = QSplitter(Qt.Orientation.Horizontal)
@@ -1434,6 +1642,16 @@ class DevopsNotepad(QMainWindow):
         )
         note["image_pane"].setVisible(bool(note["show_image"]))
         note["splitter"].addWidget(note["image_pane"])
+
+        # Вкладку можно бросить не только на полосу вкладок, но и в текст.
+        for drop_widget in (
+            note["editor"],
+            note["splitter"],
+            note["image_pane"],
+        ):
+            drop_widget.setProperty("note_id", note["id"])
+            drop_widget.setAcceptDrops(True)
+            drop_widget.installEventFilter(self)
 
         note["detect_timer"] = QTimer(self)
         note["detect_timer"].setSingleShot(True)
@@ -1516,9 +1734,7 @@ class DevopsNotepad(QMainWindow):
             if hasattr(self, "image_split_action"):
                 self.image_split_action.setChecked(bool(note.get("show_image")))
             if hasattr(self, "split_editor_action"):
-                self.split_editor_action.setChecked(
-                    self.pane_widget("right").isVisible()
-                )
+                self.split_editor_action.setChecked(bool(self.split_view))
             self.update_image_pane(note)
             if note.get("show_preview"):
                 preview = self.ensure_preview(note)
@@ -1888,6 +2104,7 @@ class DevopsNotepad(QMainWindow):
 
     def set_split_view(self, visible, save=True):
         visible = bool(visible)
+        self.split_view = visible
         self.pane_widget("right").setVisible(visible)
         if visible:
             self.view_splitter.setSizes([500, 500])
@@ -1907,11 +2124,11 @@ class DevopsNotepad(QMainWindow):
             return
         self.set_split_view(checked)
 
-    def move_note_to_pane(self, note, target_pane):
+    def move_note_to_pane(self, note, target_pane, index=None):
         if note is None:
             return
         source_pane = note.get("pane", "left")
-        if source_pane == target_pane:
+        if source_pane == target_pane and index is None:
             return
         source = self.pane_widget(source_pane)
         target = self.pane_widget(target_pane)
@@ -1920,7 +2137,10 @@ class DevopsNotepad(QMainWindow):
         source_index = source.indexOf(page)
         if source_index >= 0:
             source.removeTab(source_index)
-        index = target.addTab(page, title)
+        if index is None or index < 0:
+            index = target.count()
+        index = max(0, min(int(index), target.count()))
+        target.insertTab(index, page, title)
         target.setTabToolTip(
             index, "Правая кнопка — цвет вкладки, двойной клик — переименовать"
         )
@@ -1928,30 +2148,70 @@ class DevopsNotepad(QMainWindow):
         self.install_close_button_filter(note)
         self.active_pane = target_pane
         target.setCurrentIndex(index)
-        self.pane_widget("right").setVisible(True)
+        if target_pane == "right":
+            self.split_view = True
+            target.setVisible(True)
+            self.split_editor_action.blockSignals(True)
+            self.split_editor_action.setChecked(True)
+            self.split_editor_action.blockSignals(False)
         self.refresh_tab_colors()
+        self.on_tab_changed(index, target_pane)
         self.schedule_save()
 
     def on_move_to_other_pane(self):
         note = self.current_note()
         if note is None:
             return
+        target_pane = "right" if note.get("pane", "left") == "left" else "left"
+        self.move_note_to_pane(note, target_pane)
+
+    def on_tab_dropped(self, note_id, target_pane, index):
+        """Перетаскивание вкладки: перенос между панелями или смена порядка."""
+        note = next((n for n in self.tabs if n["id"] == note_id), None)
+        if note is None:
+            return
         source_pane = note.get("pane", "left")
-        target_pane = "right" if source_pane == "left" else "left"
-        source = self.pane_widget(source_pane)
-        target = self.pane_widget(target_pane)
-        page = note["splitter"]
-        title = note["title"]
-        source_index = source.indexOf(page)
-        if source_index >= 0:
-            source.removeTab(source_index)
-        index = target.addTab(page, title)
-        note["pane"] = target_pane
-        self.active_pane = target_pane
-        target.setCurrentIndex(index)
-        self.pane_widget("right").setVisible(True)
-        self.refresh_tab_colors()
-        self.schedule_save()
+        if source_pane == target_pane:
+            widget = self.pane_widget(source_pane)
+            bar = widget.tabBar()
+            current = widget.indexOf(note["splitter"])
+            if current < 0:
+                return
+            index = max(0, min(int(index), bar.count() - 1))
+            if index != current:
+                bar.moveTab(current, index)
+                self.refresh_tab_colors()
+                self.schedule_save()
+            return
+        self.move_note_to_pane(note, target_pane, index)
+
+    def eventFilter(self, obj, event):
+        """Приём перетаскиваемой вкладки в текст, предпросмотр или панель."""
+        if event.type() in (
+            QEvent.Type.DragEnter,
+            QEvent.Type.DragMove,
+            QEvent.Type.Drop,
+        ):
+            mime = event.mimeData()
+            if mime is not None and mime.hasFormat(TAB_MIME):
+                if event.type() == QEvent.Type.Drop:
+                    dropped_id = bytes(mime.data(TAB_MIME)).decode("utf-8")
+                    note_id = obj.property("note_id")
+                    note = next(
+                        (n for n in self.tabs if n["id"] == note_id), None
+                    )
+                    pane = obj.property("pane")
+                    if note is not None:
+                        pane = note.get("pane", "left")
+                    if pane in ("left", "right"):
+                        self.on_tab_dropped(
+                            dropped_id,
+                            pane,
+                            self.pane_widget(pane).count(),
+                        )
+                event.acceptProposedAction()
+                return True
+        return super().eventFilter(obj, event)
 
     # ------------------------------------------------------- markdown UI
 
@@ -1973,6 +2233,9 @@ class DevopsNotepad(QMainWindow):
         note["splitter"].addWidget(preview)
         note["splitter"].setStretchFactor(1, 1)
         note["preview"] = preview
+        preview.setProperty("note_id", note["id"])
+        preview.setAcceptDrops(True)
+        preview.installEventFilter(self)
         return preview
 
     def refresh_preview(self, note):
@@ -2132,9 +2395,14 @@ class DevopsNotepad(QMainWindow):
         self.status_left.setText("Текст вкладки скопирован в буфер обмена")
 
     def on_keep_above_toggled(self, checked):
+        was_visible = self.isVisible()
+        geometry = self.geometry()
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, bool(checked))
-        if self.isVisible():
+        self.setGeometry(geometry)
+        if was_visible:
+            # setWindowFlag скрывает окно — возвращаем его на экран.
             self.show()
+            self.raise_()
         self.schedule_save()
 
     def on_about(self):
@@ -2150,6 +2418,12 @@ class DevopsNotepad(QMainWindow):
         )
 
     # ------------------------------------------------------- окно
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._restore_split_visible:
+            self._restore_split_visible = False
+            self.set_split_view(True, save=False)
 
     def closeEvent(self, event):
         self._closing = True
