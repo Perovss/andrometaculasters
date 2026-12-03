@@ -539,7 +539,8 @@ class CodeEditor(QPlainTextEdit):
         self.image_paste_handler = None
         self.line_number_area = LineNumberArea(self)
         self.setFont(font)
-        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        # По умолчанию длинные строки переносятся (иначе текст уезжает вправо).
+        self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.setCursorWidth(2)
         self.setTabChangesFocus(False)
 
@@ -937,6 +938,7 @@ class DevopsNotepad(QMainWindow):
         except (TypeError, ValueError):
             self.opacity_value = 100
         self.opacity_value = max(MIN_OPACITY, min(100, self.opacity_value))
+        self.word_wrap = bool(state.get("word_wrap", True))
         self.editor_font.setPointSize(self.font_size)
         self.dark = self.resolve_dark()
 
@@ -998,6 +1000,7 @@ class DevopsNotepad(QMainWindow):
             "active_pane": "left",
             "opacity": 100,
             "keep_above": False,
+            "word_wrap": True,
             "theme": "system",
             "font_size": 12,
             "width": 900,
@@ -1070,6 +1073,7 @@ class DevopsNotepad(QMainWindow):
                 "active_pane": self.current_pane(),
                 "opacity": self.opacity_value,
                 "keep_above": self.keep_action.isChecked(),
+                "word_wrap": self.word_wrap,
                 "theme": self.theme,
                 "font_size": self.font_size,
                 "width": geometry.width(),
@@ -1378,6 +1382,12 @@ class DevopsNotepad(QMainWindow):
         view_menu = menu_bar.addMenu("Вид")
         view_menu.addAction(self.preview_action)
         view_menu.addAction(self.keep_action)
+        self.wrap_action = QAction("Перенос строк", self)
+        self.wrap_action.setCheckable(True)
+        self.wrap_action.setChecked(self.word_wrap)
+        self.wrap_action.setToolTip("Переносить длинные строки по ширине окна")
+        self.wrap_action.toggled.connect(self.on_word_wrap_toggled)
+        view_menu.addAction(self.wrap_action)
         self.image_split_action = QAction("Текст + скриншот", self)
         self.image_split_action.setCheckable(True)
         self.image_split_action.setToolTip("Разделить экран: заметка и скриншот")
@@ -1549,6 +1559,21 @@ class DevopsNotepad(QMainWindow):
         self.status_left.setText(f"Прозрачность окна: {self.opacity_value}%")
         self.schedule_save()
 
+    def on_word_wrap_toggled(self, checked):
+        self.word_wrap = bool(checked)
+        mode = (
+            QPlainTextEdit.LineWrapMode.WidgetWidth
+            if self.word_wrap
+            else QPlainTextEdit.LineWrapMode.NoWrap
+        )
+        for note in self.tabs:
+            note["editor"].setLineWrapMode(mode)
+        if not self.updating_ui:
+            self.status_left.setText(
+                "Перенос строк включён" if self.word_wrap else "Перенос строк выключен"
+            )
+            self.schedule_save()
+
     # --------------------------------------------------------- вкладки
 
     def refresh_tab_colors(self):
@@ -1709,7 +1734,7 @@ class DevopsNotepad(QMainWindow):
         note["highlighter"].set_lexer(lexer, self.token_formats)
         note["editor"].setLineWrapMode(
             QPlainTextEdit.LineWrapMode.WidgetWidth
-            if lang_id == "markdown"
+            if self.word_wrap
             else QPlainTextEdit.LineWrapMode.NoWrap
         )
         if update_combo and note is self.current_note():
