@@ -20,6 +20,12 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Быстрее работают архивация и вывод прогресса в CI.
+$ProgressPreference = "SilentlyContinue"
+trap {
+    Write-Host "::error::build.ps1 failed: $($_.Exception.Message)"
+    exit 1
+}
 
 if ($Help) {
     Get-Content -LiteralPath $MyInvocation.MyCommand.Path -TotalCount 14 |
@@ -105,6 +111,7 @@ function Build-Variant([string]$kind) {
     if ($kind -eq "onefile") { $pyArgs += "--onefile" }
     $pyArgs += (Join-Path $root "devops-notepad.py")
     Write-Host "Building ($kind)..."
+    Write-Host "::notice::Building ($kind)"
     & $venvPython -m PyInstaller @pyArgs
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed ($kind)" }
 }
@@ -117,8 +124,9 @@ function Test-Variant([string]$kind) {
     }
     if (-not (Test-Path -LiteralPath $exe)) { throw "Binary not found ($kind): $exe" }
     Write-Host "Checking ($kind): $exe --check"
+    Write-Host "::notice::Checking ($kind)"
     $proc = Start-Process -FilePath $exe -ArgumentList "--check" -Wait -PassThru -NoNewWindow
-    if ($proc.ExitCode -ne 0) { throw "Self-check failed ($kind)" }
+    if ($proc.ExitCode -ne 0) { throw "Self-check failed ($kind), exit code $($proc.ExitCode)" }
 }
 
 if ($Variant -in @("all", "onedir")) {
@@ -132,11 +140,20 @@ if ($Variant -in @("all", "onefile")) {
 
 if (Test-Path -LiteralPath "dist\onedir\$Name") {
     $zip = "dist\$Name-$Version-windows-$arch-onedir.zip"
-    Compress-Archive -Path "dist\onedir\$Name" -DestinationPath $zip -Force
+    Write-Host "Packing onedir archive: $zip"
+    Write-Host "::notice::Packing onedir archive"
+    if (Get-Command tar.exe -ErrorAction SilentlyContinue) {
+        # bsdtar в Windows 10+ архивирует заметно быстрее Compress-Archive.
+        & tar.exe -a -c -f $zip -C "dist\onedir" $Name
+        if ($LASTEXITCODE -ne 0) { throw "tar failed to create $zip" }
+    } else {
+        Compress-Archive -Path "dist\onedir\$Name" -DestinationPath $zip -Force
+    }
     Write-Host "Archive: $zip"
 }
 if (Test-Path -LiteralPath "dist\onefile\$Name.exe") {
     $exe = "dist\$Name-$Version-windows-$arch.exe"
+    Write-Host "::notice::Copying onefile exe"
     Copy-Item -LiteralPath "dist\onefile\$Name.exe" -Destination $exe -Force
     Write-Host "File: $exe"
 }
