@@ -1058,6 +1058,7 @@ class DevopsNotepad(QMainWindow):
             self.opacity_value = 100
         self.opacity_value = max(MIN_OPACITY, min(100, self.opacity_value))
         self.word_wrap = bool(state.get("word_wrap", True))
+        self._title_edit_note = None
         self.editor_font.setPointSize(self.font_size)
         self.dark = self.resolve_dark()
 
@@ -1759,6 +1760,28 @@ class DevopsNotepad(QMainWindow):
         note = self.current_note()
         return note["editor"] if note is not None else None
 
+    def unique_title(self, title, exclude=None):
+        """Уникальное имя вкладки: при дубле добавляем нумерацию «(N)»."""
+        base = (title or "").strip() or "Буфер"
+        used = {
+            (note.get("title") or "").strip().lower()
+            for note in self.tabs
+            if note is not exclude and note.get("title")
+        }
+        if base.lower() not in used:
+            return base
+        # «Буфер (2)» при дубле становится «Буфер (3)», а не «Буфер (2) (2)».
+        match = re.match(r"^(.*?)\s*\((\d+)\)$", base)
+        if match and match.group(1).strip():
+            stem = match.group(1).strip()
+            number = int(match.group(2)) + 1
+        else:
+            stem = base
+            number = 2
+        while f"{stem} ({number})".lower() in used:
+            number += 1
+        return f"{stem} ({number})"
+
     def add_tab(
         self,
         title="Буфер",
@@ -1771,6 +1794,7 @@ class DevopsNotepad(QMainWindow):
         pane="left",
         select=True,
     ):
+        title = self.unique_title(title)
         note = {
             "id": uuid.uuid4().hex,
             "title": title,
@@ -1928,6 +1952,7 @@ class DevopsNotepad(QMainWindow):
         if note is None:
             return
         note["title"] = text
+        self._title_edit_note = note
         pane_widget = self.pane_widget(note.get("pane", "left"))
         index = pane_widget.indexOf(note["splitter"])
         if index >= 0:
@@ -1938,20 +1963,32 @@ class DevopsNotepad(QMainWindow):
     def on_title_finished(self):
         if self.updating_ui:
             return
-        note = self.current_note()
-        if note is None:
+        # Переименовываем именно ту вкладку, чьё название редактировали.
+        note = getattr(self, "_title_edit_note", None) or self.current_note()
+        self._title_edit_note = None
+        if note is None or note not in self.tabs:
             return
-        if not note["title"].strip():
+        raw = (note["title"] or "").strip()
+        if not raw:
             pane_widget = self.pane_widget(note.get("pane", "left"))
             index = pane_widget.indexOf(note["splitter"])
-            note["title"] = f"Буфер {index + 1}"
-            self.updating_ui = True
-            try:
-                self.title_entry.setText(note["title"])
-                pane_widget.setTabText(index, note["title"])
-            finally:
-                self.updating_ui = False
-            self.schedule_save()
+            raw = f"Буфер {max(1, index + 1)}"
+        unique = self.unique_title(raw, exclude=note)
+        if unique == note["title"]:
+            return
+        note["title"] = unique
+        pane_widget = self.pane_widget(note.get("pane", "left"))
+        index = pane_widget.indexOf(note["splitter"])
+        self.updating_ui = True
+        try:
+            if note is self.current_note():
+                self.title_entry.setText(unique)
+            if index >= 0:
+                pane_widget.setTabText(index, unique)
+        finally:
+            self.updating_ui = False
+        note["dirty"] = True
+        self.schedule_save()
 
     def on_rename(self):
         note = self.current_note()
