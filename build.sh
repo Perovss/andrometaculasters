@@ -46,6 +46,25 @@ if ! command -v "$PYTHON" >/dev/null 2>&1; then
     exit 1
 fi
 
+# --- системные библиотеки Qt ------------------------------------------------
+# Без них PyInstaller не может разрешить зависимости Qt и молча собирает
+# бинарник, который падает на `--check` с ImportError (например,
+# libglib-2.0.so.0). Проверяем заранее и подсказываем, что установить.
+if [[ "$OS" == "Linux" ]] && command -v ldconfig >/dev/null 2>&1; then
+    LDCONFIG_CACHE="$(ldconfig -p 2>/dev/null || true)"
+    MISSING_LIBS=()
+    for lib in libglib-2.0.so.0 libgthread-2.0.so.0; do
+        if ! grep -q "$lib" <<<"$LDCONFIG_CACHE"; then
+            MISSING_LIBS+=("$lib")
+        fi
+    done
+    if (( ${#MISSING_LIBS[@]} > 0 )); then
+        echo "Не хватает системных библиотек: ${MISSING_LIBS[*]}" >&2
+        echo "Установите их, например: sudo apt-get install -y libglib2.0-0" >&2
+        exit 1
+    fi
+fi
+
 # --- зависимости ------------------------------------------------------------
 VENV_DIR=".build-venv"
 if [[ "${SKIP_VENV:-0}" == "1" ]]; then

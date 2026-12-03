@@ -110,8 +110,12 @@ function Build-Variant([string]$kind) {
 }
 
 function Test-Variant([string]$kind) {
-    $exe = Join-Path (Join-Path "dist" $kind) "$Name.exe"
-    if (-not (Test-Path -LiteralPath $exe)) { throw "Binary not found ($kind)" }
+    # onedir: dist\<kind>\<Name>\<Name>.exe, onefile: dist\<kind>\<Name>.exe
+    $exe = Join-Path (Join-Path (Join-Path "dist" $kind) $Name) "$Name.exe"
+    if ($kind -eq "onefile") {
+        $exe = Join-Path (Join-Path "dist" $kind) "$Name.exe"
+    }
+    if (-not (Test-Path -LiteralPath $exe)) { throw "Binary not found ($kind): $exe" }
     Write-Host "Checking ($kind): $exe --check"
     $proc = Start-Process -FilePath $exe -ArgumentList "--check" -Wait -PassThru -NoNewWindow
     if ($proc.ExitCode -ne 0) { throw "Self-check failed ($kind)" }
