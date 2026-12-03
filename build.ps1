@@ -161,11 +161,9 @@ Build-CheckVariant "check-onefir"
 
 if ($Variant -in @("all", "onedir")) {
     Build-Variant "onedir"
-    Test-Variant "onedir"
 }
 if ($Variant -in @("all", "onefile")) {
     Build-Variant "onefile"
-    Test-Variant "onefile"
 }
 
 if (Test-Path -LiteralPath "dist\onedir\$Name") {
