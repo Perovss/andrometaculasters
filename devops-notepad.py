@@ -2567,6 +2567,8 @@ def _check_mark(msg):
         except Exception:
             pass
 
+_check_mark("MARK module_ready")
+
 
 def run_self_check():
     """Проверить, что в собранном бинарнике есть нужные зависимости."""
