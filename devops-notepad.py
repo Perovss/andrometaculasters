@@ -257,9 +257,36 @@ def markdown_palette(dark):
     }
 
 
-def app_stylesheet(p):
-    """Общий стиль окна и виджетов под текущую тему."""
-    return f"""
+def css_color(color, alpha=1.0):
+    """Цвет для таблиц стилей: hex → rgba() при полупрозрачном фоне."""
+    if alpha >= 0.999:
+        return color
+    qcolor = QColor(color)
+    if not qcolor.isValid():
+        return color
+    return (
+        f"rgba({qcolor.red()}, {qcolor.green()}, {qcolor.blue()}, "
+        f"{alpha:.3f})"
+    )
+
+
+def qcolor_with_alpha(color, alpha=1.0):
+    """QColor с заданной прозрачностью для ручной отрисовки."""
+    qcolor = QColor(color)
+    if qcolor.isValid():
+        qcolor.setAlphaF(max(0.0, min(1.0, alpha)))
+    return qcolor
+
+
+def app_stylesheet(p, alpha=1.0):
+    """Общий стиль окна и виджетов под текущую тему.
+
+    При alpha < 1 фон рисует только само окно (rgba), а внутренние
+    поверхности прозрачны. Так фон просвечивает, но текст остаётся
+    полностью непрозрачным.
+    """
+    if alpha >= 0.999:
+        return f"""
     QMainWindow, QWidget {{ background-color: {p['window']}; color: {p['text']}; }}
     QMenuBar {{ background-color: {p['header']}; color: {p['text']}; }}
     QMenuBar::item:selected {{ background-color: {p['accent']}; color: #ffffff; }}
@@ -310,6 +337,74 @@ def app_stylesheet(p):
     }}
     """
 
+    # Полупрозрачный вариант: окно заливает фон с альфой в paintEvent,
+    # контейнеры прозрачны, а прокручиваемые области получают подложку rgba.
+    base = css_color(p["base"], alpha)
+    header = css_color(p["header"], alpha)
+    border = css_color(p["border"], alpha)
+    return f"""
+    QWidget {{ background: transparent; color: {p['text']}; }}
+    QMenuBar {{ background: transparent; color: {p['text']}; }}
+    QMenuBar::item:selected {{ background-color: {p['accent']}; color: #ffffff; }}
+    QMenu {{ background-color: {p['menu_bg']}; color: {p['text']}; border: 1px solid {p['border']}; }}
+    QMenu::item:selected {{ background-color: {p['accent']}; color: #ffffff; }}
+    QLabel {{ background: transparent; color: {p['text']}; }}
+    QLineEdit, QComboBox, QSpinBox {{
+        background-color: {base}; color: {p['text']};
+        border: 1px solid {p['border']}; border-radius: 5px;
+        padding: 3px 7px; min-height: 22px;
+    }}
+    QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border-color: {p['accent']}; }}
+    QComboBox QAbstractItemView {{
+        background-color: {p['base']}; color: {p['text']};
+        selection-background-color: {p['accent']}; selection-color: #ffffff;
+    }}
+    QPushButton, QToolButton {{
+        background-color: {header}; color: {p['text']};
+        border: 1px solid {p['border']}; border-radius: 6px;
+        padding: 4px 11px; min-height: 24px;
+    }}
+    QPushButton:hover, QToolButton:hover {{ background-color: {border}; }}
+    QPushButton:pressed, QToolButton:pressed {{ background-color: {p['accent']}; color: #ffffff; }}
+    QPushButton:checked, QToolButton:checked {{ background-color: {p['accent']}; color: #ffffff; }}
+    QTabWidget::pane {{ border: 1px solid {p['border']}; top: -1px; }}
+    QTabBar {{ background: transparent; }}
+    QTabBar::close-button {{ background: transparent; image: none; }}
+    QSplitter::handle {{ background-color: {border}; }}
+    QSplitter::handle:horizontal {{ width: 4px; }}
+    QTextBrowser {{
+        background-color: {base}; color: {p['text']};
+        border: 1px solid {p['border']};
+    }}
+    QStatusBar {{ background: transparent; color: {p['muted']}; }}
+    QScrollBar:vertical {{ background: transparent; width: 12px; margin: 0; }}
+    QScrollBar::handle:vertical {{
+        background-color: {border}; border-radius: 5px; min-height: 24px;
+    }}
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+    QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 0; }}
+    QScrollBar::handle:horizontal {{
+        background-color: {border}; border-radius: 5px; min-width: 24px;
+    }}
+    QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
+    QToolTip {{
+        background-color: {p['header']}; color: {p['text']};
+        border: 1px solid {p['border']}; padding: 3px 6px;
+    }}
+    """
+
+
+def preview_stylesheet(palette, alpha=1.0):
+    """Стиль Markdown-предпросмотра: полупрозрачная подложка при alpha < 1."""
+    background = css_color(palette["base"], alpha)
+    return (
+        "QTextBrowser {"
+        f"background-color: {background};"
+        f"color: {palette['text']};"
+        f"border: 1px solid {palette['border']};"
+        "}"
+    )
+
 
 def contrast_color(color):
     """Чёрный или белый текст поверх выбранного цвета вкладки."""
@@ -350,9 +445,16 @@ def build_palette(dark):
 # --------------------------------------------------------------- markdown
 
 
-def render_markdown_html(text, palette, dark):
-    """Собрать самодостаточный HTML-документ из Markdown."""
+def render_markdown_html(text, palette, dark, alpha=1.0):
+    """Собрать самодостаточный HTML-документ из Markdown.
+
+    При alpha < 1 фон документа прозрачный, а плашки кода/таблиц
+    полупрозрачные — текст при этом остаётся непрозрачным.
+    """
     source = text or ""
+    body_bg = "transparent" if alpha < 0.999 else palette["bg"]
+    code_bg = css_color(palette["code_bg"], alpha)
+    table_head = css_color(palette["table_head"], alpha)
     if HAS_MARKDOWN:
         try:
             body = markdown.markdown(
@@ -380,7 +482,7 @@ def render_markdown_html(text, palette, dark):
 <meta charset="utf-8">
 <style>
 body {{
-    background-color: {palette['bg']};
+    background-color: {body_bg};
     color: {palette['fg']};
     font-family: "Segoe UI", Ubuntu, Cantarell, "Helvetica Neue", Arial, sans-serif;
     font-size: 11pt;
@@ -395,12 +497,12 @@ p {{ margin: 0.55em 0; }}
 a {{ color: {palette['link']}; text-decoration: none; }}
 code {{
     font-family: "Cascadia Code", "Consolas", "Menlo", "DejaVu Sans Mono", monospace;
-    background-color: {palette['code_bg']};
+    background-color: {code_bg};
     color: {palette['fg']};
     padding: 1px 4px;
 }}
 pre {{
-    background-color: {palette['code_bg']};
+    background-color: {code_bg};
     color: {palette['fg']};
     border: 1px solid {palette['border']};
     padding: 9px 11px;
@@ -416,7 +518,7 @@ blockquote {{
 ul, ol {{ margin: 0.45em 0; }}
 li {{ margin: 0.2em 0; }}
 table {{ border-collapse: collapse; margin: 0.8em 0; }}
-th {{ background-color: {palette['table_head']}; font-weight: bold; }}
+th {{ background-color: {table_head}; font-weight: bold; }}
 th, td {{ border: 1px solid {palette['border']}; padding: 5px 9px; }}
 hr {{ border: none; border-top: 1px solid {palette['border']}; margin: 1.2em 0; }}
 img {{ max-width: 100%; }}
@@ -536,6 +638,7 @@ class CodeEditor(QPlainTextEdit):
     def __init__(self, font, colors, parent=None):
         super().__init__(parent)
         self.theme_colors = colors
+        self.opacity_alpha = 1.0
         self.image_paste_handler = None
         self.line_number_area = LineNumberArea(self)
         self.setFont(font)
@@ -570,20 +673,26 @@ class CodeEditor(QPlainTextEdit):
         self.setTabStopDistance(self.fontMetrics().horizontalAdvance(" ") * 2)
         self.update_line_number_area_width(0)
 
-    def apply_theme(self, colors):
+    def apply_theme(self, colors, alpha=1.0):
         self.theme_colors = colors
+        self.opacity_alpha = alpha
+        if alpha >= 0.999:
+            background = f"background-color: {colors['base']};"
+            gutter = f"background-color: {colors['base']};"
+        else:
+            # Полупрозрачная подложка: фон просвечивает, текст непрозрачен.
+            background = f"background-color: {css_color(colors['base'], alpha)};"
+            gutter = f"background-color: {css_color(colors['base'], alpha)};"
         self.setStyleSheet(
             "QPlainTextEdit {"
-            f"background-color: {colors['base']};"
+            f"{background}"
             f"color: {colors['text']};"
             f"selection-background-color: {colors['accent']};"
             "selection-color: #ffffff;"
             "border: none;"
             "}"
         )
-        self.line_number_area.setStyleSheet(
-            f"background-color: {colors['base']};"
-        )
+        self.line_number_area.setStyleSheet(gutter)
         self.highlight_current_line()
         self.line_number_area.update()
 
@@ -592,7 +701,9 @@ class CodeEditor(QPlainTextEdit):
             self.setExtraSelections([])
             return
         selection = QTextEdit.ExtraSelection()
-        selection.format.setBackground(QColor(self.theme_colors["current_line"]))
+        selection.format.setBackground(
+            qcolor_with_alpha(self.theme_colors["current_line"], self.opacity_alpha)
+        )
         selection.format.setProperty(
             QTextFormat.Property.FullWidthSelection, True
         )
@@ -637,7 +748,8 @@ class CodeEditor(QPlainTextEdit):
     def line_number_area_paint_event(self, event):
         painter = QPainter(self.line_number_area)
         colors = self.theme_colors
-        painter.fillRect(event.rect(), QColor(colors["base"]))
+        if self.opacity_alpha >= 0.999:
+            painter.fillRect(event.rect(), QColor(colors["base"]))
 
         block = self.firstVisibleBlock()
         block_number = block.blockNumber()
@@ -911,6 +1023,13 @@ class DevopsNotepad(QMainWindow):
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(self._make_icon())
 
+        # Полупрозрачный фон без «выцветания» текста: фон получает альфу,
+        # а текст остаётся непрозрачным. На Windows Qt требует frameless для
+        # WA_TranslucentBackground, поэтому там фон просто приглушается.
+        self._translucent_background = not sys.platform.startswith("win")
+        if self._translucent_background:
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
         self.save_timer = QTimer(self)
         self.save_timer.setSingleShot(True)
         self.save_timer.setInterval(AUTOSAVE_DELAY_MS)
@@ -1109,6 +1228,18 @@ class DevopsNotepad(QMainWindow):
     def schedule_save(self):
         self.save_timer.start()
 
+    def paintEvent(self, event):
+        """Залить фон окна с альфой, чтобы просвечивал рабочий стол."""
+        alpha = self.opacity_value / 100.0
+        if alpha < 0.999:
+            painter = QPainter(self)
+            painter.fillRect(
+                self.rect(),
+                qcolor_with_alpha(editor_palette(self.dark)["window"], alpha),
+            )
+            painter.end()
+        super().paintEvent(event)
+
     def restore_geometry(self, state):
         width = max(560, int(state.get("width", 900)))
         height = max(380, int(state.get("height", 620)))
@@ -1252,7 +1383,9 @@ class DevopsNotepad(QMainWindow):
         self.opacity_slider.setRange(MIN_OPACITY, 100)
         self.opacity_slider.setValue(self.opacity_value)
         self.opacity_slider.setFixedWidth(105)
-        self.opacity_slider.setToolTip("Прозрачность окна: 30–100%")
+        self.opacity_slider.setToolTip(
+            "Прозрачность фона: 30–100% (текст остаётся непрозрачным)"
+        )
         self.opacity_slider.valueChanged.connect(self.on_opacity_changed)
         row2.addWidget(self.opacity_slider)
 
@@ -1285,7 +1418,6 @@ class DevopsNotepad(QMainWindow):
         finally:
             self.updating_ui = False
         self.apply_font_size(self.font_size, save=False)
-        self.setWindowOpacity(self.opacity_value / 100.0)
 
     def _make_tab_widget(self, pane):
         widget = QTabWidget()
@@ -1495,25 +1627,20 @@ class DevopsNotepad(QMainWindow):
         self.theme = theme
         self.dark = self.resolve_dark()
         palette = editor_palette(self.dark)
+        alpha = self.opacity_value / 100.0
         app = QApplication.instance()
         if app is not None:
             app.setPalette(build_palette(self.dark))
-        self.setStyleSheet(app_stylesheet(palette))
+        self.setStyleSheet(app_stylesheet(palette, alpha))
         self.token_formats = build_token_formats(
             "monokai" if self.dark else "friendly"
         )
 
         for note in self.tabs:
-            note["editor"].apply_theme(palette)
+            note["editor"].apply_theme(palette, alpha)
             note["highlighter"].set_formats(self.token_formats)
             if note.get("preview") is not None:
-                note["preview"].setStyleSheet(
-                    "QTextBrowser {"
-                    f"background-color: {palette['base']};"
-                    f"color: {palette['text']};"
-                    f"border: 1px solid {palette['border']};"
-                    "}"
-                )
+                note["preview"].setStyleSheet(preview_stylesheet(palette, alpha))
                 note["preview_dirty"] = True
                 if note.get("show_preview"):
                     self.refresh_preview(note)
@@ -1553,11 +1680,27 @@ class DevopsNotepad(QMainWindow):
 
     def on_opacity_changed(self, value):
         self.opacity_value = self._clamp(int(value), MIN_OPACITY, 100)
-        self.setWindowOpacity(self.opacity_value / 100.0)
+        self.apply_opacity()
         if self.updating_ui:
             return
-        self.status_left.setText(f"Прозрачность окна: {self.opacity_value}%")
+        self.status_left.setText(
+            f"Прозрачность фона: {self.opacity_value}% (текст не бледнеет)"
+        )
         self.schedule_save()
+
+    def apply_opacity(self):
+        """Перекрасить фон под текущую прозрачность, не трогая текст."""
+        palette = editor_palette(self.dark)
+        alpha = self.opacity_value / 100.0
+        self.setStyleSheet(app_stylesheet(palette, alpha))
+        for note in self.tabs:
+            note["editor"].apply_theme(palette, alpha)
+            preview = note.get("preview")
+            if preview is not None:
+                preview.setStyleSheet(preview_stylesheet(palette, alpha))
+                note["preview_dirty"] = True
+                if note.get("show_preview"):
+                    self.refresh_preview(note)
 
     def on_word_wrap_toggled(self, checked):
         self.word_wrap = bool(checked)
@@ -2250,11 +2393,7 @@ class DevopsNotepad(QMainWindow):
         preview.setOpenExternalLinks(True)
         preview.setMinimumWidth(280)
         preview.setStyleSheet(
-            "QTextBrowser {"
-            f"background-color: {palette['base']};"
-            f"color: {palette['text']};"
-            f"border: 1px solid {palette['border']};"
-            "}"
+            preview_stylesheet(palette, self.opacity_value / 100.0)
         )
         note["splitter"].addWidget(preview)
         note["splitter"].setStretchFactor(1, 1)
@@ -2270,7 +2409,9 @@ class DevopsNotepad(QMainWindow):
             return
         text = note["editor"].toPlainText()
         palette = markdown_palette(self.dark)
-        document = render_markdown_html(text, palette, self.dark)
+        document = render_markdown_html(
+            text, palette, self.dark, self.opacity_value / 100.0
+        )
         scrollbar = preview.verticalScrollBar()
         position = scrollbar.value()
         preview.setHtml(document)
