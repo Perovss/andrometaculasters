@@ -127,8 +127,15 @@ function Test-Variant([string]$kind) {
     Write-Host "Checking ($kind): $exe --check"
     Write-Host "::notice::Checking ($kind)"
     $proc = Start-Process -FilePath $exe -ArgumentList "--check" -PassThru -NoNewWindow
-    $exited = $proc.WaitForExit(180000)
-    if (-not $exited) { throw "Self-check timed out ($kind)" }
+    $deadline = (Get-Date).AddSeconds(150)
+    while (-not $proc.HasExited -and ((Get-Date) -lt $deadline)) {
+        Start-Sleep -Milliseconds 250
+    }
+    if (-not $proc.HasExited) {
+        Write-Host "::error::Self-check did not exit in time ($kind)"
+        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+        throw "Self-check timed out ($kind)"
+    }
     $proc.WaitForExit()
     if ($proc.ExitCode -ne 0) { throw "Self-check failed ($kind), exit code $($proc.ExitCode)" }
 }
