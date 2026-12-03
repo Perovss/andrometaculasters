@@ -2574,39 +2574,35 @@ _check_mark("MARK module_ready")
 def run_self_check():
     """Проверить, что в собранном бинарнике есть нужные зависимости."""
     problems = []
+    module_ok = True
     if not HAS_PYGMENTS:
+        module_ok = False
         problems.append("Pygments")
     elif lexer_for_language("yaml") is None:
+        module_ok = False
         problems.append("лексер YAML")
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    qt_app = None
+    qt_failed = False
     try:
         qt_app = QApplication.instance() or QApplication([])
         qt_app.processEvents()
         qt_app.quit()
     except Exception as exc:
+        qt_failed = True
         problems.append(f"Qt: {exc}")
 
-    ok = not problems
-    lines = [
-        f"{APP_NAME} {APP_VERSION}",
-        f"Конфигурация: {DATA_FILE}",
-    ]
-    lines.append("Не хватает: " + ", ".join(problems) if problems else "Проверка зависимостей: ok")
-    for line in lines:
-        if sys.stdout is not None:
-            sys.stdout.write(str(line) + "\n")
-        if sys.stderr is not None:
-            sys.stderr.write(str(line) + "\n")
-    try:
-        sys.stdout.flush()
-    except Exception:
-        pass
-    try:
-        sys.stderr.flush()
-    except Exception:
-        pass
+    ok = module_ok
+    if problems:
+        sys.stdout.write(f"{APP_NAME} {APP_VERSION}\n")
+        sys.stdout.write(f"Конфигурация: {DATA_FILE}\n")
+        sys.stdout.write("Не хватает: " + ", ".join(problems) + "\n")
+    else:
+        sys.stdout.write(f"{APP_NAME} {APP_VERSION}\n")
+        sys.stdout.write(f"Конфигурация: {DATA_FILE}\n")
+        sys.stdout.write("Проверка зависимостей: ok\n")
+    sys.stdout.flush()
+    sys.stderr.flush()
     _check_mark("MARK done ok=%s problems=%s" % (ok, ",".join(problems)))
     os._exit(0 if ok else 1)
 
