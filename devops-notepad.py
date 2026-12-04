@@ -1055,6 +1055,9 @@ class DevopsNotepad(QMainWindow):
         self.opacity_value = 100
         self.split_view = False
         self._restore_split_visible = False
+        # Какие буферы были в правой панели перед её скрытием.
+        self._split_hidden_ids = []
+        self._split_hidden_active_id = None
 
         self.editor_font = QFontDatabase.systemFont(
             QFontDatabase.SystemFont.FixedFont
@@ -1113,6 +1116,13 @@ class DevopsNotepad(QMainWindow):
             # Левая панель не должна оставаться пустой после перезапуска.
             tabs_state[0]["pane"] = "left"
         for tab_data in tabs_state:
+            note_id = tab_data.get("id")
+            if (
+                not isinstance(note_id, str)
+                or not note_id
+                or any(note["id"] == note_id for note in self.tabs)
+            ):
+                note_id = None
             self.add_tab(
                 title=tab_data.get("title") or "Буфер",
                 content=tab_data.get("content", ""),
@@ -1123,6 +1133,7 @@ class DevopsNotepad(QMainWindow):
                 show_image=bool(tab_data.get("show_image", False)),
                 pane=tab_data.get("pane", "left"),
                 select=False,
+                note_id=note_id,
             )
         if not self.tabs:
             self.add_tab(title="Буфер 1", content="", language="", select=False)
@@ -1142,6 +1153,24 @@ class DevopsNotepad(QMainWindow):
             self.split_editor_action.blockSignals(True)
             self.split_editor_action.setChecked(True)
             self.split_editor_action.blockSignals(False)
+        hidden_ids = state.get("split_hidden", [])
+        if isinstance(hidden_ids, list):
+            known_ids = {note["id"] for note in self.tabs}
+            self._split_hidden_ids = [
+                str(note_id)
+                for note_id in hidden_ids
+                if isinstance(note_id, str) and note_id in known_ids
+            ]
+        hidden_active = state.get("split_hidden_active")
+        self._split_hidden_active_id = (
+            hidden_active if isinstance(hidden_active, str) else None
+        )
+        if self.pane_widget("right").count() > 0:
+            # Правая панель видима — скрытых буферов быть не может.
+            self._split_hidden_ids = []
+            self._split_hidden_active_id = None
+        if not self._split_hidden_ids:
+            self._split_hidden_active_id = None
         active_pane = state.get("active_pane", "left")
         if active_pane == "right" and self.pane_widget("right").count() == 0:
             active_pane = "left"
@@ -1235,6 +1264,17 @@ class DevopsNotepad(QMainWindow):
                 "opacity": self.opacity_value,
                 "keep_above": self.keep_action.isChecked(),
                 "word_wrap": self.word_wrap,
+                "split_hidden": (
+                    [note_id for note_id in self._split_hidden_ids
+                     if any(note["id"] == note_id for note in self.tabs)]
+                    if not self.split_view
+                    else []
+                ),
+                "split_hidden_active": (
+                    self._split_hidden_active_id
+                    if not self.split_view
+                    else None
+                ),
                 "theme": self.theme,
                 "font_size": self.font_size,
                 "width": geometry.width(),
@@ -1838,10 +1878,11 @@ class DevopsNotepad(QMainWindow):
         show_image=False,
         pane="left",
         select=True,
+        note_id=None,
     ):
         title = self.unique_title(title)
         note = {
-            "id": uuid.uuid4().hex,
+            "id": note_id or uuid.uuid4().hex,
             "title": title,
             "language": "",
             "color": color or TAB_COLORS[len(self.tabs) % len(TAB_COLORS)],
@@ -2441,6 +2482,26 @@ class DevopsNotepad(QMainWindow):
             return
         self.set_show_image(self.current_note(), checked)
 
+    def _move_note_page(self, note, target_pane, index=None):
+        """Переместить страницу вкладки между панелями без побочных эффектов."""
+        source_pane = note.get("pane", "left")
+        source = self.pane_widget(source_pane)
+        target = self.pane_widget(target_pane)
+        page = note["splitter"]
+        source_index = source.indexOf(page)
+        if source_index >= 0:
+            source.removeTab(source_index)
+        if index is None or index < 0:
+            index = target.count()
+        index = max(0, min(int(index), target.count()))
+        target.insertTab(index, page, note["title"])
+        target.setTabToolTip(
+            index, "Правая кнопка — цвет вкладки, двойной клик — переименовать"
+        )
+        note["pane"] = target_pane
+        self.install_close_button_filter(note)
+        return index
+
     def merge_right_pane_into_left(self):
         """Перенести вкладки правой панели в левую, чтобы они не пропадали.
 
@@ -2450,24 +2511,25 @@ class DevopsNotepad(QMainWindow):
         """
         right = self.pane_widget("right")
         left = self.pane_widget("left")
-        right_notes = [note for note in self.tabs if note.get("pane") == "right"]
+        right_notes = []
+        for index in range(right.count()):
+            note = self.note_for_page(right.widget(index))
+            if note is not None:
+                right_notes.append(note)
         if not right_notes:
             return
         active_note = self.current_note() if self.active_pane == "right" else None
+        # Запоминаем состав правой панели, чтобы вернуть его при включении.
+        right_current = self.note_for_index(right.currentIndex(), "right")
+        self._split_hidden_ids = [note["id"] for note in right_notes]
+        self._split_hidden_active_id = (
+            right_current["id"] if right_current is not None else None
+        )
         right.blockSignals(True)
         left.blockSignals(True)
         try:
             for note in right_notes:
-                index = right.indexOf(note["splitter"])
-                if index >= 0:
-                    right.removeTab(index)
-                note["pane"] = "left"
-                left_index = left.addTab(note["splitter"], note["title"])
-                left.setTabToolTip(
-                    left_index,
-                    "Правая кнопка — цвет вкладки, двойной клик — переименовать",
-                )
-                self.install_close_button_filter(note)
+                self._move_note_page(note, "left")
         finally:
             right.blockSignals(False)
             left.blockSignals(False)
@@ -2478,6 +2540,57 @@ class DevopsNotepad(QMainWindow):
                 left.setCurrentIndex(index)
         self.refresh_tab_colors()
         self.on_tab_changed(left.currentIndex(), "left")
+
+    def restore_right_pane_from_hidden(self):
+        """Вернуть в правую панель буферы, которые были в ней до скрытия."""
+        hidden_ids = list(self._split_hidden_ids)
+        active_id = self._split_hidden_active_id
+        self._split_hidden_ids = []
+        self._split_hidden_active_id = None
+        if not hidden_ids:
+            return False
+        right = self.pane_widget("right")
+        left = self.pane_widget("left")
+        current_before = self.current_note() if self.active_pane == "left" else None
+        restored = []
+        right.blockSignals(True)
+        left.blockSignals(True)
+        try:
+            for note_id in hidden_ids:
+                note = next((n for n in self.tabs if n["id"] == note_id), None)
+                if note is None or note.get("pane") == "right":
+                    continue
+                self._move_note_page(note, "right")
+                restored.append(note)
+        finally:
+            right.blockSignals(False)
+            left.blockSignals(False)
+        if not restored:
+            return False
+
+        self.refresh_tab_colors()
+        active_note = next(
+            (note for note in self.tabs if note["id"] == active_id), None
+        )
+        # Фокус возвращаем в правую панель, если пользователь смотрел на
+        # буфер, который теперь вернулся туда (или на активный до скрытия).
+        focus_note = None
+        if current_before is not None and current_before.get("pane") == "right":
+            focus_note = current_before
+        elif active_note is not None and active_note.get("pane") == "right":
+            focus_note = active_note
+        if focus_note is not None:
+            index = right.indexOf(focus_note["splitter"])
+            if index >= 0:
+                right.setCurrentIndex(index)
+                if current_before is focus_note:
+                    self.active_pane = "right"
+                    self.on_tab_changed(index, "right")
+                    return True
+        if self.active_pane == "right":
+            self.active_pane = "left"
+        self.on_tab_changed(left.currentIndex(), "left")
+        return True
 
     def set_split_view(self, visible, save=True):
         visible = bool(visible)
@@ -2490,14 +2603,15 @@ class DevopsNotepad(QMainWindow):
         self.pane_widget("right").setVisible(visible)
         if visible:
             self.view_splitter.setSizes([500, 500])
-            if self.pane_widget("right").count() == 0:
-                self.add_tab(
-                    title=f"Буфер {len(self.tabs) + 1}",
-                    content="",
-                    language="",
-                    pane="right",
-                    select=True,
-                )
+            if not self.restore_right_pane_from_hidden():
+                if self.pane_widget("right").count() == 0:
+                    self.add_tab(
+                        title=f"Буфер {len(self.tabs) + 1}",
+                        content="",
+                        language="",
+                        pane="right",
+                        select=True,
+                    )
         if save:
             self.schedule_save()
 
@@ -2512,30 +2626,21 @@ class DevopsNotepad(QMainWindow):
         source_pane = note.get("pane", "left")
         if source_pane == target_pane and index is None:
             return
-        source = self.pane_widget(source_pane)
+        index = self._move_note_page(note, target_pane, index)
         target = self.pane_widget(target_pane)
-        page = note["splitter"]
-        title = note["title"]
-        source_index = source.indexOf(page)
-        if source_index >= 0:
-            source.removeTab(source_index)
-        if index is None or index < 0:
-            index = target.count()
-        index = max(0, min(int(index), target.count()))
-        target.insertTab(index, page, title)
-        target.setTabToolTip(
-            index, "Правая кнопка — цвет вкладки, двойной клик — переименовать"
-        )
-        note["pane"] = target_pane
-        self.install_close_button_filter(note)
-        self.active_pane = target_pane
-        target.setCurrentIndex(index)
         if target_pane == "right":
+            # Вкладку вернули в правую панель вручную — из списка скрытых убираем.
+            if note["id"] in self._split_hidden_ids:
+                self._split_hidden_ids.remove(note["id"])
+            if self._split_hidden_active_id == note["id"]:
+                self._split_hidden_active_id = None
             self.split_view = True
             target.setVisible(True)
             self.split_editor_action.blockSignals(True)
             self.split_editor_action.setChecked(True)
             self.split_editor_action.blockSignals(False)
+        self.active_pane = target_pane
+        target.setCurrentIndex(index)
         self.refresh_tab_colors()
         self.on_tab_changed(index, target_pane)
         self.schedule_save()
