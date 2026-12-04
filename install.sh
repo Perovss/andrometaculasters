@@ -69,6 +69,8 @@ if [[ ! -x "$VENV_DIR/bin/python" ]]; then
 fi
 
 install -m 644 "$SOURCE_DIR/devops-notepad.py" "$DATA_DIR/devops-notepad.py"
+mkdir -p "$DATA_DIR/assets"
+install -m 644 "$SOURCE_DIR/assets/icon.png" "$DATA_DIR/assets/icon.png"
 
 # --- запускатор -------------------------------------------------------------
 LAUNCHER="$BIN_DIR/andrometaculasters"
@@ -81,7 +83,10 @@ echo "Запускатор: $LAUNCHER"
 
 # --- Linux: меню, рабочий стол, автозапуск, горячая клавиша -----------------
 if [[ "$OS" == "Linux" ]]; then
-    mkdir -p "$APPS_DIR"
+    ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
+    mkdir -p "$APPS_DIR" "$ICON_DIR"
+    install -m 644 "$SOURCE_DIR/assets/icon.png" \
+        "$ICON_DIR/andrometaculasters.png"
     sed "s|^Exec=.*|Exec=$LAUNCHER|" \
         "$SOURCE_DIR/devops-notepad.desktop" > "$APPS_DIR/devops-notepad.desktop"
     echo "Ярлык в меню: $APPS_DIR/devops-notepad.desktop"
@@ -132,7 +137,24 @@ fi
 # --- macOS: .app-обёртка и автозапуск ---------------------------------------
 if [[ "$OS" == "Darwin" ]]; then
     APP_BUNDLE="$HOME/Applications/Andrometaculasters.app"
-    mkdir -p "$APP_BUNDLE/Contents/MacOS"
+    APP_RESOURCES="$APP_BUNDLE/Contents/Resources"
+    mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_RESOURCES"
+    if [[ -f "$SOURCE_DIR/assets/icon.icns" ]]; then
+        cp "$SOURCE_DIR/assets/icon.icns" \
+            "$APP_RESOURCES/Andrometaculasters.icns"
+    elif command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+        ICONSET="$(mktemp -d)/Andrometaculasters.iconset"
+        mkdir -p "$ICONSET"
+        for size in 16 32 128 256 512; do
+            sips -z "$size" "$size" "$SOURCE_DIR/assets/icon.png" \
+                --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+            sips -z "$((size * 2))" "$((size * 2))" "$SOURCE_DIR/assets/icon.png" \
+                --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+        done
+        iconutil -c icns "$ICONSET" \
+            -o "$APP_RESOURCES/Andrometaculasters.icns"
+        rm -rf "$(dirname "$ICONSET")"
+    fi
     cat > "$APP_BUNDLE/Contents/MacOS/Andrometaculasters" <<EOF
 #!/usr/bin/env bash
 exec "$VENV_DIR/bin/python" "$DATA_DIR/devops-notepad.py" "\$@"
@@ -150,6 +172,7 @@ EOF
     <key>CFBundleVersion</key><string>2.0.0</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>Andrometaculasters</string>
+    <key>CFBundleIconFile</key><string>Andrometaculasters</string>
 </dict>
 </plist>
 EOF

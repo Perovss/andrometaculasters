@@ -2224,24 +2224,54 @@ class DevopsNotepad(QMainWindow):
         note["splitter"].setStretchFactor(0, 1)
 
         # Панель картинки/скриншота: «текст + скриншот».
-        note["image_pane"] = QLabel()
-        note["image_pane"].setAlignment(Qt.AlignmentFlag.AlignCenter)
-        note["image_pane"].setMinimumWidth(120)
-        note["image_pane"].setWordWrap(True)
-        note["image_pane"].setStyleSheet(
+        note["image_pane"] = QWidget()
+        image_layout = QVBoxLayout(note["image_pane"])
+        image_layout.setContentsMargins(0, 0, 0, 0)
+        image_layout.setSpacing(4)
+        nav = QHBoxLayout()
+        nav.setContentsMargins(0, 0, 0, 0)
+        nav.setSpacing(4)
+        note["image_prev_btn"] = QToolButton()
+        note["image_prev_btn"].setText("◀")
+        note["image_prev_btn"].setToolTip("Предыдущий скриншот")
+        note["image_prev_btn"].setAutoRaise(True)
+        note["image_prev_btn"].setFixedWidth(26)
+        note["image_prev_btn"].clicked.connect(
+            lambda _=False, n=note: self.on_next_screenshot(-1, n)
+        )
+        nav.addWidget(note["image_prev_btn"])
+        note["image_counter"] = QLabel("")
+        note["image_counter"].setAlignment(Qt.AlignmentFlag.AlignCenter)
+        nav.addWidget(note["image_counter"], 1)
+        note["image_next_btn"] = QToolButton()
+        note["image_next_btn"].setText("▶")
+        note["image_next_btn"].setToolTip("Следующий скриншот")
+        note["image_next_btn"].setAutoRaise(True)
+        note["image_next_btn"].setFixedWidth(26)
+        note["image_next_btn"].clicked.connect(
+            lambda _=False, n=note: self.on_next_screenshot(1, n)
+        )
+        nav.addWidget(note["image_next_btn"])
+        image_layout.addLayout(nav)
+
+        note["image_label"] = QLabel()
+        note["image_label"].setAlignment(Qt.AlignmentFlag.AlignCenter)
+        note["image_label"].setMinimumWidth(120)
+        note["image_label"].setWordWrap(True)
+        note["image_label"].setStyleSheet(
             "QLabel { border: 1px solid #888; padding: 4px; }"
         )
-        note["image_pane"].setVisible(bool(note["show_image"]))
-        # Клик по картинке даёт фокус, чтобы Ctrl+C копировал скриншот,
-        # а правый клик открывает меню действий со скриншотом.
-        note["image_pane"].setProperty("is_screenshot_pane", True)
-        note["image_pane"].setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        note["image_pane"].setContextMenuPolicy(
+        note["image_label"].setProperty("is_screenshot_pane", True)
+        note["image_label"].setProperty("note_id", note["id"])
+        note["image_label"].setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        note["image_label"].setContextMenuPolicy(
             Qt.ContextMenuPolicy.CustomContextMenu
         )
-        note["image_pane"].customContextMenuRequested.connect(
+        note["image_label"].customContextMenuRequested.connect(
             lambda position, n=note: self.on_screenshot_context_menu(n, position)
         )
+        image_layout.addWidget(note["image_label"], 1)
+        note["image_pane"].setVisible(bool(note["show_image"]))
         note["splitter"].addWidget(note["image_pane"])
 
         # Вкладку можно бросить не только на полосу вкладок, но и в текст.
@@ -2249,6 +2279,7 @@ class DevopsNotepad(QMainWindow):
             note["editor"],
             note["splitter"],
             note["image_pane"],
+            note["image_label"],
         ):
             drop_widget.setProperty("note_id", note["id"])
             drop_widget.setAcceptDrops(True)
@@ -2567,24 +2598,40 @@ class DevopsNotepad(QMainWindow):
 
     def update_image_pane(self, note):
         pane = note.get("image_pane")
-        if pane is None:
+        label = note.get("image_label", pane)
+        if pane is None or label is None:
             return
         screenshots = note.get("screenshots", [])
+        prev_btn = note.get("image_prev_btn")
+        next_btn = note.get("image_next_btn")
+        counter = note.get("image_counter")
+        many = len(screenshots) > 1
+        if prev_btn is not None:
+            prev_btn.setVisible(many)
+            prev_btn.setEnabled(many)
+        if next_btn is not None:
+            next_btn.setVisible(many)
+            next_btn.setEnabled(many)
         if not screenshots:
-            pane.clear()
-            pane.setText("Нет скриншота")
+            label.clear()
+            label.setText("Нет скриншота")
+            label.setToolTip("")
+            if counter is not None:
+                counter.setText("")
             pane.setVisible(bool(note.get("show_image")))
             return
         index = note.get("screenshot_index", 0) % len(screenshots)
+        note["screenshot_index"] = index
         stored = screenshots[index]
         path = self.resolve_screenshot_path(stored)
         pixmap = QPixmap(str(path))
         if pixmap.isNull():
-            pane.clear()
-            pane.setText(f"Не удалось открыть:\\n{stored}")
+            label.clear()
+            label.setText(f"Не удалось открыть:\n{stored}")
+            label.setToolTip(str(path))
         else:
-            target = pane.size() if pane.size().isValid() else QSize(320, 240)
-            pane.setPixmap(
+            target = label.size() if label.size().isValid() else QSize(320, 240)
+            label.setPixmap(
                 pixmap.scaled(
                     max(80, target.width() - 10),
                     max(80, target.height() - 10),
@@ -2592,7 +2639,9 @@ class DevopsNotepad(QMainWindow):
                     Qt.TransformationMode.SmoothTransformation,
                 )
             )
-            pane.setToolTip(str(path))
+            label.setToolTip(str(path))
+        if counter is not None:
+            counter.setText(f"Скриншот {index + 1}/{len(screenshots)}")
         pane.setVisible(bool(note.get("show_image")))
 
     def screenshot_dir(self):
@@ -2715,7 +2764,7 @@ class DevopsNotepad(QMainWindow):
         return True
 
     def on_screenshot_context_menu(self, note, position):
-        pane = note.get("image_pane")
+        pane = note.get("image_label") or note.get("image_pane")
         if pane is None:
             return
         has_shots = bool(note.get("screenshots"))
@@ -2726,10 +2775,10 @@ class DevopsNotepad(QMainWindow):
         menu.addSeparator()
         next_action = menu.addAction("Следующий скриншот")
         next_action.setEnabled(has_shots)
-        next_action.triggered.connect(lambda: self.on_next_screenshot(1))
+        next_action.triggered.connect(lambda: self.on_next_screenshot(1, note))
         prev_action = menu.addAction("Предыдущий скриншот")
         prev_action.setEnabled(has_shots)
-        prev_action.triggered.connect(lambda: self.on_next_screenshot(-1))
+        prev_action.triggered.connect(lambda: self.on_next_screenshot(-1, note))
         remove_action = menu.addAction("Убрать скриншот")
         remove_action.setEnabled(has_shots)
         remove_action.triggered.connect(self.on_remove_screenshot)
@@ -2776,8 +2825,9 @@ class DevopsNotepad(QMainWindow):
         self.update_image_pane(note)
         self.schedule_save()
 
-    def on_next_screenshot(self, delta=1):
-        note = self.current_note()
+    def on_next_screenshot(self, delta=1, note=None):
+        if note is None:
+            note = self.current_note()
         if note is None or not note.get("screenshots"):
             return
         note["screenshot_index"] = (

@@ -62,6 +62,12 @@ if (-not (Test-Path $venvPython)) {
 
 Copy-Item -Path (Join-Path $sourceDir "devops-notepad.py") `
     -Destination (Join-Path $dataDir "devops-notepad.py") -Force
+$assetsDir = Join-Path $dataDir "assets"
+New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
+Copy-Item -Path (Join-Path $sourceDir "assets\icon.png") `
+    -Destination (Join-Path $assetsDir "icon.png") -Force
+Copy-Item -Path (Join-Path $sourceDir "assets\icon.ico") `
+    -Destination (Join-Path $assetsDir "icon.ico") -Force
 
 # --- запускатор -----------------------------------------------------------
 $launcher = Join-Path $binDir "Andrometaculasters.bat"
@@ -77,7 +83,12 @@ function New-Shortcut([string]$Path, [string]$Target) {
     $shortcut.TargetPath = $Target
     $shortcut.WorkingDirectory = $dataDir
     $shortcut.Description = "Andrometaculasters"
-    $shortcut.IconLocation = "$env:SystemRoot\System32\notepad.exe,0"
+    $iconFile = Join-Path $dataDir "assets\icon.ico"
+    if (Test-Path -LiteralPath $iconFile) {
+        $shortcut.IconLocation = $iconFile
+    } else {
+        $shortcut.IconLocation = "$env:SystemRoot\System32\notepad.exe,0"
+    }
     $shortcut.Save()
 }
 
