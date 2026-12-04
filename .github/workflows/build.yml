@@ -50,13 +50,65 @@ jobs:
           chmod +x build.sh
           ./build.sh
 
+      # PowerShell разбирает весь скрипт до запуска, поэтому синтаксическая
+      # ошибка (например, "$var:") валит шаг за секунду без понятного лога.
+      # Проверяем парсинг отдельно и показываем точную строку.
+      - name: Windows preflight (parse build.ps1)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $errors = $null; $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path ./build.ps1), [ref]$tokens, [ref]$errors)
+          if ($errors.Count) {
+            $errors | ForEach-Object {
+              Write-Host "::error file=build.ps1,line=$($_.Extent.StartLineNumber)::$($_.Message)"
+            }
+            exit 1
+          }
+          Write-Host "build.ps1 parse OK"
+
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         timeout-minutes: 30
         env:
           PYTHON: python
-        run: ./build.ps1
+        run: |
+          $ErrorActionPreference = 'Continue'
+          & ./build.ps1 *>&1 | Tee-Object -FilePath build-win.log
+          $code = $LASTEXITCODE
+          if ($null -eq $code) { $code = 0 }
+          if ($code -ne 0) { exit $code }
+
+      # Логи job в приватном виде недоступны без прав администратора, зато
+      # аннотации check-run публичны. При падении показываем хвост лога в
+      # аннотации и печатаем сохранённый вывод self-check.
+      - name: Windows diagnostics
+        if: failure() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (Test-Path build-win.log) {
+            $lines = Get-Content build-win.log
+            Write-Host "----- build-win.log (tail) -----"
+            $lines | Select-Object -Last 120 | ForEach-Object { Write-Host $_ }
+            $tail = ($lines | Select-Object -Last 60) -join "`n"
+            $tail = $tail -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A'
+            Write-Host "::error::Windows build failed. Log tail:%0A$tail"
+          } else {
+            Write-Host "::error::Windows build failed and build-win.log was not created."
+          }
+          Write-Host "----- self-check outputs -----"
+          Get-ChildItem -Path $env:RUNNER_TEMP -Filter 'androm-check-*' -ErrorAction SilentlyContinue |
+            ForEach-Object {
+              Write-Host "### $($_.Name)"
+              Get-Content -LiteralPath $_.FullName -Tail 80 -ErrorAction SilentlyContinue |
+                ForEach-Object { Write-Host $_ }
+            }
+          Write-Host "----- bundled platform plugins -----"
+          Get-ChildItem -Path dist -Recurse -Filter 'q*.dll' -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName -match 'platforms' } |
+            ForEach-Object { Write-Host $_.FullName }
 
       - uses: actions/upload-artifact@v4
         with:
