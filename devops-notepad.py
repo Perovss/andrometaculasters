@@ -798,11 +798,40 @@ class ColorTabBar(QTabBar):
         self.setAcceptDrops(True)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
 
+    # Отступ крестика от правого края вкладки.
+    CLOSE_RIGHT_MARGIN = 3
+
     def set_colors(self, colors, note_ids=None):
         self._colors = list(colors)
         if note_ids is not None:
             self._note_ids = list(note_ids)
         self.update()
+
+    def align_close_buttons(self):
+        """Прижать крестики закрытия к правому краю вкладок.
+
+        QTabBar по умолчанию оставляет справа довольно широкий отступ.
+        Двигаем невидимую кнопку закрытия к краю — тогда и нарисованный
+        крестик, и область клика оказываются правее.
+        """
+        if not self.tabsClosable():
+            return
+        for index in range(self.count()):
+            button = self.tabButton(index, QTabBar.ButtonPosition.RightSide)
+            if button is None:
+                continue
+            rect = self.tabRect(index)
+            if not rect.isValid():
+                continue
+            size = max(16, min(20, rect.height() - 12))
+            target = QRect(
+                rect.right() - size - self.CLOSE_RIGHT_MARGIN + 1,
+                rect.center().y() - size // 2,
+                size,
+                size,
+            )
+            if button.geometry() != target:
+                button.setGeometry(target)
 
     def close_rect(self, index):
         """Область крестика закрытия — там же, где невидимая кнопка QTabBar."""
@@ -828,6 +857,7 @@ class ColorTabBar(QTabBar):
         return self.palette().color(QPalette.ColorRole.Button)
 
     def paintEvent(self, event):
+        self.align_close_buttons()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         for index in range(self.count()):
@@ -882,7 +912,7 @@ class ColorTabBar(QTabBar):
                 pen.setCapStyle(Qt.PenCapStyle.RoundCap)
                 painter.setPen(pen)
                 painter.setBrush(Qt.BrushStyle.NoBrush)
-                inset = 6
+                inset = 5
                 painter.drawLine(
                     close_rect.left() + inset,
                     close_rect.top() + inset,
@@ -2308,9 +2338,52 @@ class DevopsNotepad(QMainWindow):
             return
         self.set_show_image(self.current_note(), checked)
 
+    def merge_right_pane_into_left(self):
+        """Перенести вкладки правой панели в левую, чтобы они не пропадали.
+
+        Вызывается при выключении режима «Два буфера рядом»: скрытая
+        панель не должна уносить с собой буферы — они остаются доступны
+        для редактирования в основной панели.
+        """
+        right = self.pane_widget("right")
+        left = self.pane_widget("left")
+        right_notes = [note for note in self.tabs if note.get("pane") == "right"]
+        if not right_notes:
+            return
+        active_note = self.current_note() if self.active_pane == "right" else None
+        right.blockSignals(True)
+        left.blockSignals(True)
+        try:
+            for note in right_notes:
+                index = right.indexOf(note["splitter"])
+                if index >= 0:
+                    right.removeTab(index)
+                note["pane"] = "left"
+                left_index = left.addTab(note["splitter"], note["title"])
+                left.setTabToolTip(
+                    left_index,
+                    "Правая кнопка — цвет вкладки, двойной клик — переименовать",
+                )
+                self.install_close_button_filter(note)
+        finally:
+            right.blockSignals(False)
+            left.blockSignals(False)
+        self.active_pane = "left"
+        if active_note is not None:
+            index = left.indexOf(active_note["splitter"])
+            if index >= 0:
+                left.setCurrentIndex(index)
+        self.refresh_tab_colors()
+        self.on_tab_changed(left.currentIndex(), "left")
+
     def set_split_view(self, visible, save=True):
         visible = bool(visible)
+        # Сначала фиксируем состояние: иначе on_tab_changed во время
+        # переноса вкладок вернёт галочку «Два буфера рядом» обратно и
+        # создаст лишний буфер в правой панели.
         self.split_view = visible
+        if not visible:
+            self.merge_right_pane_into_left()
         self.pane_widget("right").setVisible(visible)
         if visible:
             self.view_splitter.setSizes([500, 500])
