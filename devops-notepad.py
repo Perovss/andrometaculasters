@@ -20,7 +20,18 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QMimeData, QObject, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import (
+    QBuffer,
+    QEvent,
+    QIODevice,
+    QMimeData,
+    QObject,
+    QRect,
+    QSize,
+    Qt,
+    QTimer,
+    QUrl,
+)
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -1504,6 +1515,10 @@ class DevopsNotepad(QMainWindow):
         capture_shot = QAction("Сделать скриншот окна", self)
         capture_shot.triggered.connect(self.on_capture_screenshot)
         screenshots_menu.addAction(capture_shot)
+        copy_shot = QAction("Копировать скриншот в буфер", self)
+        copy_shot.setShortcut(QKeySequence("Ctrl+Alt+C"))
+        copy_shot.triggered.connect(lambda: self.copy_screenshot())
+        screenshots_menu.addAction(copy_shot)
         screenshots_menu.addSeparator()
         next_shot = QAction("Следующий скриншот", self)
         next_shot.triggered.connect(lambda: self.on_next_screenshot(1))
@@ -1864,6 +1879,16 @@ class DevopsNotepad(QMainWindow):
             "QLabel { border: 1px solid #888; padding: 4px; }"
         )
         note["image_pane"].setVisible(bool(note["show_image"]))
+        # Клик по картинке даёт фокус, чтобы Ctrl+C копировал скриншот,
+        # а правый клик открывает меню действий со скриншотом.
+        note["image_pane"].setProperty("is_screenshot_pane", True)
+        note["image_pane"].setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        note["image_pane"].setContextMenuPolicy(
+            Qt.ContextMenuPolicy.CustomContextMenu
+        )
+        note["image_pane"].customContextMenuRequested.connect(
+            lambda position, n=note: self.on_screenshot_context_menu(n, position)
+        )
         note["splitter"].addWidget(note["image_pane"])
 
         # Вкладку можно бросить не только на полосу вкладок, но и в текст.
@@ -2273,6 +2298,84 @@ class DevopsNotepad(QMainWindow):
         if path:
             self.add_screenshot_path(note, path)
 
+    def screenshot_image(self, note=None):
+        """Загрузить текущий скриншот заметки как QImage (или None)."""
+        if note is None:
+            note = self.current_note()
+        if note is None:
+            return None
+        screenshots = note.get("screenshots", [])
+        if not screenshots:
+            return None
+        index = note.get("screenshot_index", 0) % len(screenshots)
+        path = self.resolve_screenshot_path(screenshots[index])
+        image = QImage(str(path))
+        return None if image.isNull() else image
+
+    def copy_screenshot(self, note=None):
+        """Положить текущий скриншот заметки в буфер обмена как картинку."""
+        if note is None:
+            note = self.current_note()
+        if note is None:
+            return False
+        screenshots = note.get("screenshots", [])
+        if not screenshots:
+            QMessageBox.information(
+                self,
+                "Скриншот",
+                "У этой вкладки нет скриншота. Сначала вставьте или добавьте его.",
+            )
+            return False
+        index = note.get("screenshot_index", 0) % len(screenshots)
+        path = self.resolve_screenshot_path(screenshots[index])
+        image = self.screenshot_image(note)
+        if image is None:
+            QMessageBox.warning(
+                self,
+                "Скриншот",
+                f"Не удалось открыть изображение:\n{path}",
+            )
+            return False
+        clipboard = QApplication.clipboard()
+        mime = QMimeData()
+        # Явный PNG нужен сторонним программам: Qt-формат
+        # application/x-qt-image понимают только приложения на Qt.
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        if image.save(buffer, "PNG"):
+            mime.setData("image/png", buffer.data())
+        buffer.close()
+        mime.setImageData(image)
+        # Ссылка на файл помогает программам, которые вставляют картинку
+        # как файл, а не как растровое изображение.
+        mime.setUrls([QUrl.fromLocalFile(str(path))])
+        clipboard.setMimeData(mime)
+        self.status_left.setText(
+            "Скриншот скопирован в буфер обмена — вставьте его в другую программу"
+        )
+        return True
+
+    def on_screenshot_context_menu(self, note, position):
+        pane = note.get("image_pane")
+        if pane is None:
+            return
+        has_shots = bool(note.get("screenshots"))
+        menu = QMenu(self)
+        copy_action = menu.addAction("Копировать скриншот")
+        copy_action.setEnabled(has_shots)
+        copy_action.triggered.connect(lambda: self.copy_screenshot(note))
+        menu.addSeparator()
+        next_action = menu.addAction("Следующий скриншот")
+        next_action.setEnabled(has_shots)
+        next_action.triggered.connect(lambda: self.on_next_screenshot(1))
+        prev_action = menu.addAction("Предыдущий скриншот")
+        prev_action.setEnabled(has_shots)
+        prev_action.triggered.connect(lambda: self.on_next_screenshot(-1))
+        remove_action = menu.addAction("Убрать скриншот")
+        remove_action.setEnabled(has_shots)
+        remove_action.triggered.connect(self.on_remove_screenshot)
+        menu.exec(pane.mapToGlobal(position))
+
     def on_paste_screenshot(self):
         note = self.current_note()
         if note is None:
@@ -2466,6 +2569,22 @@ class DevopsNotepad(QMainWindow):
 
     def eventFilter(self, obj, event):
         """Приём перетаскиваемой вкладки в текст, предпросмотр или панель."""
+        if obj.property("is_screenshot_pane"):
+            if (
+                event.type() == QEvent.Type.MouseButtonPress
+                and event.button() == Qt.MouseButton.LeftButton
+            ):
+                obj.setFocus()
+            elif event.type() == QEvent.Type.KeyPress and event.matches(
+                QKeySequence.StandardKey.Copy
+            ):
+                note_id = obj.property("note_id")
+                note = next(
+                    (n for n in self.tabs if n["id"] == note_id), None
+                )
+                if note is not None:
+                    self.copy_screenshot(note)
+                    return True
         if event.type() in (
             QEvent.Type.DragEnter,
             QEvent.Type.DragMove,
