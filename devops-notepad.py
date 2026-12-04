@@ -55,16 +55,20 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QColorDialog,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
+    QPushButton,
     QSlider,
     QSpinBox,
     QSplitter,
@@ -310,6 +314,12 @@ def app_stylesheet(p, alpha=1.0):
         padding: 3px 7px; min-height: 22px;
     }}
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border-color: {p['accent']}; }}
+    QCheckBox {{ background: transparent; color: {p['text']}; spacing: 5px; }}
+    QListWidget {{
+        background-color: {p['base']}; color: {p['text']};
+        border: 1px solid {p['border']}; border-radius: 5px;
+    }}
+    QListWidget::item:selected {{ background-color: {p['accent']}; color: #ffffff; }}
     QComboBox QAbstractItemView {{
         background-color: {p['base']}; color: {p['text']};
         selection-background-color: {p['accent']}; selection-color: #ffffff;
@@ -366,6 +376,12 @@ def app_stylesheet(p, alpha=1.0):
         padding: 3px 7px; min-height: 22px;
     }}
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border-color: {p['accent']}; }}
+    QCheckBox {{ background: transparent; color: {p['text']}; spacing: 5px; }}
+    QListWidget {{
+        background-color: {base}; color: {p['text']};
+        border: 1px solid {p['border']}; border-radius: 5px;
+    }}
+    QListWidget::item:selected {{ background-color: {p['accent']}; color: #ffffff; }}
     QComboBox QAbstractItemView {{
         background-color: {p['base']}; color: {p['text']};
         selection-background-color: {p['accent']}; selection-color: #ffffff;
@@ -1058,6 +1074,9 @@ class DevopsNotepad(QMainWindow):
         # Какие буферы были в правой панели перед её скрытием.
         self._split_hidden_ids = []
         self._split_hidden_active_id = None
+        self._search_results = []
+        self._search_index = -1
+        self._search_dirty = False
 
         self.editor_font = QFontDatabase.systemFont(
             QFontDatabase.SystemFont.FixedFont
@@ -1078,6 +1097,11 @@ class DevopsNotepad(QMainWindow):
         self.save_timer.setSingleShot(True)
         self.save_timer.setInterval(AUTOSAVE_DELAY_MS)
         self.save_timer.timeout.connect(self.save_state)
+
+        self.search_timer = QTimer(self)
+        self.search_timer.setSingleShot(True)
+        self.search_timer.setInterval(120)
+        self.search_timer.timeout.connect(self.run_search)
 
         # Закрытие по «×» откладывается, чтобы двойной клик успел его отменить.
         self._pending_close_note = None
@@ -1388,6 +1412,12 @@ class DevopsNotepad(QMainWindow):
             self.copy_all,
             "Ctrl+Shift+C",
         )
+        self.find_action = self._make_action(
+            "Поиск",
+            "Найти и заменить текст (Ctrl+F)",
+            lambda: self.open_search(False),
+            "Ctrl+F",
+        )
         self.detect_action = self._make_action(
             "Определить язык",
             "Определить язык по содержимому",
@@ -1415,6 +1445,7 @@ class DevopsNotepad(QMainWindow):
             self.new_action,
             self.save_action,
             self.copy_action,
+            self.find_action,
             self.detect_action,
         ):
             row1.addWidget(self._tool_button(action))
@@ -1486,6 +1517,9 @@ class DevopsNotepad(QMainWindow):
         self.tabs_widget_right.setVisible(False)
         outer.addWidget(self.view_splitter, 1)
 
+        self.search_panel = self.build_search_panel()
+        outer.addWidget(self.search_panel)
+
         # --- статус ----------------------------------------------------------
         self.status_left = QLabel("Готово")
         self.status_right = QLabel("")
@@ -1520,6 +1554,276 @@ class DevopsNotepad(QMainWindow):
             lambda position, p=pane: self.on_tab_context_menu(position, p)
         )
         return widget
+
+    def build_search_panel(self):
+        panel = QWidget()
+        panel.setObjectName("SearchPanel")
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(9, 6, 9, 6)
+        layout.setSpacing(5)
+
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        row.addWidget(QLabel("Найти:"))
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Фрагмент текста")
+        self.search_input.setToolTip("Ctrl+F — открыть поиск, Enter — найти дальше")
+        self.search_input.returnPressed.connect(lambda: self.find_next(1))
+        row.addWidget(self.search_input, 1)
+
+        row.addWidget(QLabel("Заменить:"))
+        self.replace_input = QLineEdit()
+        self.replace_input.setPlaceholderText("Новый текст")
+        self.replace_input.returnPressed.connect(lambda: self.find_next(1))
+        row.addWidget(self.replace_input, 1)
+
+        self.find_next_button = QPushButton("Найти")
+        self.find_next_button.clicked.connect(lambda: self.find_next(1))
+        row.addWidget(self.find_next_button)
+        self.replace_button = QPushButton("Заменить")
+        self.replace_button.clicked.connect(self.replace_current)
+        row.addWidget(self.replace_button)
+        self.replace_all_button = QPushButton("Заменить всё")
+        self.replace_all_button.clicked.connect(self.replace_all_matches)
+        row.addWidget(self.replace_all_button)
+        self.close_search_button = QPushButton("Закрыть")
+        self.close_search_button.clicked.connect(self.close_search)
+        row.addWidget(self.close_search_button)
+        layout.addLayout(row)
+
+        options = QHBoxLayout()
+        options.setSpacing(10)
+        self.case_check = QCheckBox("С учётом регистра")
+        self.word_check = QCheckBox("Только слово")
+        self.all_tabs_check = QCheckBox("Во всех вкладках")
+        self.all_tabs_check.setChecked(True)
+        self.case_check.toggled.connect(self.schedule_search)
+        self.word_check.toggled.connect(self.schedule_search)
+        self.all_tabs_check.toggled.connect(self.schedule_search)
+        options.addWidget(self.case_check)
+        options.addWidget(self.word_check)
+        options.addWidget(self.all_tabs_check)
+        options.addStretch(1)
+        self.search_count = QLabel("")
+        options.addWidget(self.search_count)
+        layout.addLayout(options)
+
+        self.results_list = QListWidget()
+        self.results_list.setMaximumHeight(84)
+        self.results_list.setToolTip(
+            "Двойной клик переходит к совпадению; Esc закрывает панель"
+        )
+        self.results_list.itemDoubleClicked.connect(self.on_result_double_clicked)
+        layout.addWidget(self.results_list)
+
+        self.search_input.textChanged.connect(self.schedule_search)
+        for widget in (self.search_input, self.replace_input, self.results_list):
+            widget.installEventFilter(self)
+
+        panel.setVisible(False)
+        return panel
+
+    # ----------------------------------------------------- поиск / замена
+
+    def open_search(self, replace_mode=False):
+        """Показать панель поиска; Ctrl+F — поиск, Ctrl+H — замена."""
+        self.search_panel.setVisible(True)
+        target = self.replace_input if replace_mode else self.search_input
+        if not replace_mode:
+            editor = self.current_editor()
+            if editor is not None:
+                selected = editor.textCursor().selectedText().replace("\u2029", "\n")
+                if selected and not self.search_input.text():
+                    self.search_input.setText(selected)
+        self.run_search()
+        target.setFocus()
+        target.selectAll()
+
+    def close_search(self):
+        self.search_timer.stop()
+        self.search_panel.setVisible(False)
+        editor = self.current_editor()
+        if editor is not None:
+            editor.setFocus()
+
+    def schedule_search(self, *_):
+        self._search_dirty = True
+        if self.search_panel.isVisible():
+            self.search_timer.start()
+
+    def search_scope_notes(self):
+        if self.all_tabs_check.isChecked():
+            return list(self.tabs)
+        note = self.current_note()
+        return [note] if note is not None else []
+
+    @staticmethod
+    def find_matches(note, pattern):
+        """Совпадения в заметке: позиции в документе и номер строки."""
+        text = note["editor"].toPlainText()
+        matches = []
+        for found in pattern.finditer(text):
+            start, end = found.span()
+            matches.append(
+                {
+                    "note": note,
+                    "start": start,
+                    "end": end,
+                    "line": text.count("\n", 0, start) + 1,
+                    "text": text[start:end],
+                }
+            )
+        return matches
+
+    def run_search(self):
+        """Пересобрать список совпадений по всем выбранным буферам."""
+        self.search_timer.stop()
+        self._search_results = []
+        self._search_index = -1
+        self.results_list.clear()
+        self._search_dirty = False
+
+        needle = self.search_input.text()
+        if not needle:
+            self.search_count.setText("")
+            return
+
+        flags = 0 if self.case_check.isChecked() else re.IGNORECASE
+        expression = re.escape(needle)
+        if self.word_check.isChecked():
+            expression = r"\b" + expression + r"\b"
+        try:
+            pattern = re.compile(expression, flags)
+        except re.error:
+            self.search_count.setText("Некорректный запрос")
+            return
+
+        for note in self.search_scope_notes():
+            for match in self.find_matches(note, pattern):
+                self._search_results.append(match)
+                snippet = match["text"].replace("\n", " ")
+                if len(snippet) > 40:
+                    snippet = snippet[:37] + "…"
+                item = QListWidgetItem(
+                    f"{note['title']} — строка {match['line']}: {snippet}"
+                )
+                item.setToolTip(
+                    f"{note['title']}, строка {match['line']}:\n{match['text']}"
+                )
+                self.results_list.addItem(item)
+
+        count = len(self._search_results)
+        self.search_count.setText(f"Найдено: {count}" if count else "Нет совпадений")
+
+    def find_next(self, direction=1):
+        if not self.search_panel.isVisible():
+            self.open_search(False)
+        if not self.search_input.text():
+            self.search_input.setFocus()
+            return
+        if self._search_dirty or not self._search_results:
+            self.run_search()
+        if not self._search_results:
+            return
+        count = len(self._search_results)
+        self._search_index = (self._search_index + direction) % count
+        self.show_search_result(self._search_index)
+        self.search_count.setText(f"{self._search_index + 1} / {count}")
+
+    def show_search_result(self, index):
+        if index < 0 or index >= len(self._search_results):
+            return
+        match = self._search_results[index]
+        note = match["note"]
+        if note not in self.tabs:
+            return
+        self._search_index = index
+
+        pane = note.get("pane", "left")
+        if pane == "right" and not self.split_view:
+            # Искомый буфер мог быть перенесён в левую панель при скрытии.
+            self.set_split_view(True, save=False)
+        widget = self.pane_widget(pane)
+        tab_index = widget.indexOf(note["splitter"])
+        if tab_index < 0:
+            return
+        widget.blockSignals(True)
+        widget.setCurrentIndex(tab_index)
+        widget.blockSignals(False)
+        self.active_pane = pane
+        self.on_tab_changed(tab_index, pane)
+
+        editor = note["editor"]
+        cursor = QTextCursor(editor.document())
+        cursor.setPosition(match["start"])
+        cursor.setPosition(match["end"], QTextCursor.MoveMode.KeepAnchor)
+        editor.setTextCursor(cursor)
+        editor.setFocus()
+        editor.ensureCursorVisible()
+        self.results_list.setCurrentRow(index)
+
+    def on_result_double_clicked(self, item):
+        index = self.results_list.row(item)
+        if index >= 0:
+            self.show_search_result(index)
+            self.search_count.setText(f"{index + 1} / {len(self._search_results)}")
+
+    @staticmethod
+    def _replace_at(note, start, end, replacement):
+        editor = note["editor"]
+        blocked = editor.blockSignals(True)
+        try:
+            cursor = QTextCursor(editor.document())
+            cursor.setPosition(start)
+            cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+            cursor.beginEditBlock()
+            cursor.insertText(replacement)
+            cursor.endEditBlock()
+        finally:
+            editor.blockSignals(blocked)
+
+    def replace_current(self):
+        if self._search_dirty or not self._search_results:
+            self.run_search()
+        if not self._search_results:
+            self.status_left.setText("Совпадений для замены нет")
+            return
+        index = self._search_index if self._search_index >= 0 else 0
+        if index >= len(self._search_results):
+            index = 0
+        match = self._search_results[index]
+        self.show_search_result(index)
+        self._replace_at(
+            match["note"], match["start"], match["end"], self.replace_input.text()
+        )
+        self.on_editor_changed(match["note"])
+        self._search_dirty = True
+        self.run_search()
+        if self._search_results:
+            self.find_next(1)
+        else:
+            self.status_left.setText("Замена выполнена, совпадений больше нет")
+
+    def replace_all_matches(self):
+        if self._search_dirty or not self._search_results:
+            self.run_search()
+        if not self._search_results:
+            self.status_left.setText("Совпадений для замены нет")
+            return
+        replacement = self.replace_input.text()
+        replaced = len(self._search_results)
+        by_note = {}
+        for match in self._search_results:
+            by_note.setdefault(id(match["note"]), []).append(match)
+        for matches in by_note.values():
+            note = matches[0]["note"]
+            # Сначала конец фото: так смещения остальных совпадений не сдвигаются.
+            for match in sorted(matches, key=lambda m: m["start"], reverse=True):
+                self._replace_at(note, match["start"], match["end"], replacement)
+            self.on_editor_changed(note)
+        self._search_dirty = True
+        self.run_search()
+        self.status_left.setText(f"Заменено совпадений: {replaced}")
 
     def _make_action(self, text, tooltip, handler, shortcut=None):
         action = QAction(text, self)
@@ -1574,6 +1878,14 @@ class DevopsNotepad(QMainWindow):
         quit_action.setShortcut(QKeySequence("Ctrl+Q"))
         quit_action.triggered.connect(self.close)
         file_menu.addAction(quit_action)
+
+        edit_menu = menu_bar.addMenu("Правка")
+        edit_menu.addAction(self.find_action)
+        replace_action = QAction("Найти и заменить…", self)
+        replace_action.setShortcut(QKeySequence("Ctrl+H"))
+        replace_action.setToolTip("Открыть панель поиска и замены")
+        replace_action.triggered.connect(lambda: self.open_search(True))
+        edit_menu.addAction(replace_action)
 
         tab_menu = menu_bar.addMenu("Вкладка")
         rename_action = QAction("Переименовать", self)
@@ -1994,7 +2306,13 @@ class DevopsNotepad(QMainWindow):
     def set_language(self, note, lang_id, update_combo=True):
         note["language"] = lang_id or ""
         lexer = lexer_for_language(lang_id)
-        note["highlighter"].set_lexer(lexer, self.token_formats)
+        # Переподсветка меняет документ технически, но это не правка пользователя:
+        # не помечаем заметку грязной и не сбрасываем результат поиска.
+        blocked = note["editor"].blockSignals(True)
+        try:
+            note["highlighter"].set_lexer(lexer, self.token_formats)
+        finally:
+            note["editor"].blockSignals(blocked)
         note["editor"].setLineWrapMode(
             QPlainTextEdit.LineWrapMode.WidgetWidth
             if self.word_wrap
@@ -2674,6 +2992,18 @@ class DevopsNotepad(QMainWindow):
 
     def eventFilter(self, obj, event):
         """Приём перетаскиваемой вкладки в текст, предпросмотр или панель."""
+        if (
+            event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Escape
+            and obj
+            in (
+                getattr(self, "search_input", None),
+                getattr(self, "replace_input", None),
+                getattr(self, "results_list", None),
+            )
+        ):
+            self.close_search()
+            return True
         if obj.property("is_screenshot_pane"):
             if (
                 event.type() == QEvent.Type.MouseButtonPress
@@ -2837,6 +3167,8 @@ class DevopsNotepad(QMainWindow):
 
     def on_editor_changed(self, note):
         note["dirty"] = True
+        if self.search_panel.isVisible():
+            self.schedule_search()
         if note is self.current_note():
             self.status_left.setText("Есть несохранённые изменения…")
             self.update_counts(note)
