@@ -24,6 +24,7 @@ from PySide6.QtCore import (
     QBuffer,
     QEvent,
     QIODevice,
+    QLockFile,
     QMimeData,
     QObject,
     QRect,
@@ -31,15 +32,15 @@ from PySide6.QtCore import (
     Qt,
     QTimer,
     QUrl,
+    Signal,
 )
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
-    QClipboard,
     QColor,
+    QDesktopServices,
     QDrag,
     QFont,
-    QGuiApplication,
     QFontDatabase,
     QIcon,
     QImage,
@@ -69,6 +70,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QSlider,
     QSpinBox,
     QSplitter,
@@ -82,7 +84,7 @@ from PySide6.QtWidgets import (
 )
 
 APP_NAME = "Andrometaculasters"
-APP_VERSION = "2.2.6"
+APP_VERSION = "2.2.20"
 AUTOSAVE_DELAY_MS = 700
 DETECT_DELAY_MS = 1500
 PREVIEW_DELAY_MS = 300
@@ -91,6 +93,15 @@ TAB_CLOSE_MARGIN_MS = 150
 # MIME-тип для перетаскивания вкладки между панелями.
 TAB_MIME = "application/x-andrometaculasters-tab"
 MIN_OPACITY = 30
+MIN_FONT_SIZE = 9
+MAX_FONT_SIZE = 32
+DEFAULT_FONT_SIZE = 12
+# Осиротевшие скриншоты младше этого срока не трогаем: вдруг их ещё
+# добавляют в заметку или пользователь закрыл вкладку случайно.
+ORPHAN_SCREENSHOT_AGE_SECONDS = 7 * 24 * 60 * 60
+MAX_IMPORT_BYTES = 20 * 1024 * 1024
+# Сколько закрытых вкладок можно вернуть через Ctrl+Shift+T.
+CLOSED_TAB_HISTORY = 20
 
 # Необязательные зависимости: без них приложение продолжает работать.
 try:
@@ -125,8 +136,63 @@ LANGUAGE_VARIANTS = [
     ("TOML", "toml"),
     ("INI", "ini"),
     ("Markdown", "markdown"),
+    ("Dockerfile", "docker"),
+    ("Terraform / HCL", "terraform"),
+    ("PowerShell", "powershell"),
+    ("Nginx", "nginx"),
+    ("Makefile", "make"),
+    ("JavaScript", "javascript"),
+    ("TypeScript", "typescript"),
+    ("Go", "go"),
+    ("C#", "csharp"),
 ]
 LANG_IDS = [lang_id for _, lang_id in LANGUAGE_VARIANTS]
+
+# Язык по расширению/имени файла — для импорта и drag&drop.
+LANGUAGE_BY_SUFFIX = {
+    ".yaml": "yaml",
+    ".yml": "yaml",
+    ".json": "json",
+    ".sh": "sh",
+    ".bash": "sh",
+    ".zsh": "sh",
+    ".py": "python",
+    ".xml": "xml",
+    ".sql": "sql",
+    ".toml": "toml",
+    ".ini": "ini",
+    ".cfg": "ini",
+    ".conf": "nginx",
+    ".md": "markdown",
+    ".markdown": "markdown",
+    ".tf": "terraform",
+    ".tfvars": "terraform",
+    ".hcl": "terraform",
+    ".ps1": "powershell",
+    ".psm1": "powershell",
+    ".js": "javascript",
+    ".mjs": "javascript",
+    ".cjs": "javascript",
+    ".ts": "typescript",
+    ".tsx": "typescript",
+    ".go": "go",
+    ".cs": "csharp",
+    ".dockerfile": "docker",
+    ".mk": "make",
+}
+LANGUAGE_BY_FILENAME = {
+    "dockerfile": "docker",
+    "containerfile": "docker",
+    "makefile": "make",
+    "gnumakefile": "make",
+    "nginx.conf": "nginx",
+}
+TEXT_FILE_FILTER = (
+    "Текст и изображения (*.txt *.md *.markdown *.yaml *.yml *.json *.sh *.bash "
+    "*.zsh *.py *.xml *.sql *.toml *.ini *.cfg *.conf *.tf *.tfvars *.hcl "
+    "*.ps1 *.psm1 *.js *.mjs *.cjs *.ts *.tsx *.go *.cs *.mk *.log "
+    "*.png *.jpg *.jpeg *.bmp *.gif *.webp);;Все файлы (*)"
+)
 
 TAB_COLORS = [
     "#4a90e2",  # синий
@@ -162,6 +228,14 @@ CONFIG_DIR = config_dir()
 DATA_FILE = CONFIG_DIR / "notes.json"
 SCREENSHOTS_DIR = CONFIG_DIR / "screenshots"
 SCREENSHOT_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}
+
+
+def language_for_path(path):
+    """Подобрать язык подсветки по имени и расширению файла."""
+    name = Path(path).name.lower()
+    if name in LANGUAGE_BY_FILENAME:
+        return LANGUAGE_BY_FILENAME[name]
+    return LANGUAGE_BY_SUFFIX.get(Path(path).suffix.lower())
 
 
 def resource_path(relative):
@@ -337,6 +411,8 @@ def app_stylesheet(p, alpha=1.0):
     QTabBar::close-button {{ background: transparent; image: none; }}
     QSplitter::handle {{ background-color: {p['border']}; }}
     QSplitter::handle:horizontal {{ width: 4px; }}
+    QSplitter::handle:vertical {{ height: 4px; }}
+    QSplitter::handle:hover {{ background-color: {p['accent']}; }}
     QTextBrowser {{
         background-color: {p['base']}; color: {p['text']};
         border: 1px solid {p['border']};
@@ -399,6 +475,8 @@ def app_stylesheet(p, alpha=1.0):
     QTabBar::close-button {{ background: transparent; image: none; }}
     QSplitter::handle {{ background-color: {border}; }}
     QSplitter::handle:horizontal {{ width: 4px; }}
+    QSplitter::handle:vertical {{ height: 4px; }}
+    QSplitter::handle:hover {{ background-color: {p['accent']}; }}
     QTextBrowser {{
         background-color: {base}; color: {p['text']};
         border: 1px solid {p['border']};
@@ -609,11 +687,15 @@ class PygmentsHighlighter(QSyntaxHighlighter):
         self.formats = {}
 
     def set_lexer(self, lexer, formats):
+        if self.lexer is lexer and self.formats is formats:
+            return
         self.lexer = lexer
         self.formats = formats or {}
         self.rehighlight()
 
     def set_formats(self, formats):
+        if self.formats is formats:
+            return
         self.formats = formats or {}
         self.rehighlight()
 
@@ -659,6 +741,20 @@ class LineNumberArea(QWidget):
         self.editor.line_number_area_paint_event(event)
 
 
+class ScreenshotLabel(QLabel):
+    """QLabel, который сообщает окну о своём изменении размера."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.resize_callback = None
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.resize_callback is not None:
+            self.resize_callback()
+
+
 class CodeEditor(QPlainTextEdit):
     """Редактор с номерами строк и текущей строкой под тему."""
 
@@ -667,6 +763,8 @@ class CodeEditor(QPlainTextEdit):
         self.theme_colors = colors
         self.opacity_alpha = 1.0
         self.image_paste_handler = None
+        self.zoom_handler = None
+        self._search_selections = []
         self.line_number_area = LineNumberArea(self)
         self.setFont(font)
         # По умолчанию длинные строки переносятся (иначе текст уезжает вправо).
@@ -684,7 +782,16 @@ class CodeEditor(QPlainTextEdit):
         self.highlight_current_line()
 
     def insertFromMimeData(self, source):
-        """Ctrl+V с картинкой сохраняет её как скриншот заметки."""
+        """Ctrl+V: текст важнее картинки.
+
+        Многие программы (Excel, Word, браузеры) кладут в буфер и текст,
+        и изображение. Раньше приложение всегда сохраняло картинку, и
+        вставить текст было невозможно. Картинку можно вставить явно
+        через «Скриншоты → Вставить из буфера» (Ctrl+Shift+V).
+        """
+        if source.hasText() and source.text():
+            super().insertFromMimeData(source)
+            return
         if source.hasImage() and self.image_paste_handler is not None:
             image = source.imageData()
             if isinstance(image, QPixmap):
@@ -693,6 +800,41 @@ class CodeEditor(QPlainTextEdit):
                 self.image_paste_handler(image)
                 return
         super().insertFromMimeData(source)
+
+    def wheelEvent(self, event):
+        """Ctrl+колесо меняет размер шрифта, обычное колесо — прокрутка."""
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            if self.zoom_handler is not None:
+                steps = event.angleDelta().y() // 120
+                self.zoom_handler(steps if steps else 1)
+                event.accept()
+                return
+        super().wheelEvent(event)
+
+    def set_search_selections(self, ranges):
+        """Подсветить совпадения поиска: (начало, конец, текущее)."""
+        selections = []
+        for start, end, current in ranges:
+            selection = QTextEdit.ExtraSelection()
+            if current:
+                selection.format.setBackground(QColor(self.theme_colors["accent"]))
+                selection.format.setForeground(QColor("#ffffff"))
+            else:
+                selection.format.setBackground(QColor("#ffd54f"))
+                selection.format.setForeground(QColor("#111111"))
+            cursor = QTextCursor(self.document())
+            cursor.setPosition(max(0, int(start)))
+            cursor.setPosition(max(0, int(end)), QTextCursor.MoveMode.KeepAnchor)
+            selection.cursor = cursor
+            selections.append(selection)
+        self._search_selections = selections
+        self.highlight_current_line()
+
+    def clear_search_selections(self):
+        if not self._search_selections:
+            return
+        self._search_selections = []
+        self.highlight_current_line()
 
     def apply_font(self, font):
         self.setFont(font)
@@ -724,8 +866,9 @@ class CodeEditor(QPlainTextEdit):
         self.line_number_area.update()
 
     def highlight_current_line(self):
+        selections = list(self._search_selections)
         if self.isReadOnly():
-            self.setExtraSelections([])
+            self.setExtraSelections(selections)
             return
         selection = QTextEdit.ExtraSelection()
         selection.format.setBackground(
@@ -736,7 +879,8 @@ class CodeEditor(QPlainTextEdit):
         )
         selection.cursor = self.textCursor()
         selection.cursor.clearSelection()
-        self.setExtraSelections([selection])
+        selections.insert(0, selection)
+        self.setExtraSelections(selections)
 
     def line_number_area_width(self):
         digits = 1
@@ -807,6 +951,8 @@ class CodeEditor(QPlainTextEdit):
 class ColorTabBar(QTabBar):
     """Полоса вкладок, которая сама рисует цветной фон каждой вкладки."""
 
+    tab_middle_clicked = Signal(int)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._colors = []
@@ -818,7 +964,7 @@ class ColorTabBar(QTabBar):
         self.drop_handler = None
         self.setDrawBase(False)
         self.setExpanding(False)
-        self.setElideMode(Qt.TextElideMode.ElideNone)
+        self.setElideMode(Qt.TextElideMode.ElideRight)
         self.setUsesScrollButtons(True)
         self.setMovable(False)
         self.setMouseTracking(True)
@@ -953,13 +1099,6 @@ class ColorTabBar(QTabBar):
                     close_rect.top() + inset,
                 )
 
-    def mouseMoveEvent(self, event):
-        index = self.tabAt(event.position().toPoint())
-        if index != self._hover_index:
-            self._hover_index = index
-            self.update()
-        super().mouseMoveEvent(event)
-
     def leaveEvent(self, event):
         if self._hover_index != -1:
             self._hover_index = -1
@@ -976,6 +1115,12 @@ class ColorTabBar(QTabBar):
     def mouseReleaseEvent(self, event):
         self._drag_index = -1
         self._drag_start = None
+        if event.button() == Qt.MouseButton.MiddleButton:
+            index = self.tabAt(event.position().toPoint())
+            if index >= 0:
+                self.tab_middle_clicked.emit(index)
+                event.accept()
+                return
         super().mouseReleaseEvent(event)
 
     def mouseMoveEvent(self, event):
@@ -1077,6 +1222,10 @@ class DevopsNotepad(QMainWindow):
         self._search_results = []
         self._search_index = -1
         self._search_dirty = False
+        self._closed_notes = []
+        self._load_warning = None
+        self._load_backup_path = None
+        self._suppress_update_title = False
 
         self.editor_font = QFontDatabase.systemFont(
             QFontDatabase.SystemFont.FixedFont
@@ -1119,7 +1268,7 @@ class DevopsNotepad(QMainWindow):
             self.font_size = int(state.get("font_size", 12))
         except (TypeError, ValueError):
             self.font_size = 12
-        self.font_size = max(9, min(24, self.font_size))
+        self.font_size = max(MIN_FONT_SIZE, min(MAX_FONT_SIZE, self.font_size))
         try:
             self.opacity_value = int(state.get("opacity", 100))
         except (TypeError, ValueError):
@@ -1158,6 +1307,11 @@ class DevopsNotepad(QMainWindow):
                 pane=tab_data.get("pane", "left"),
                 select=False,
                 note_id=note_id,
+                language_locked=bool(tab_data.get("language_locked", False)),
+                screenshot_index=tab_data.get("screenshot_index", 0),
+                cursor=tab_data.get("cursor"),
+                scroll=tab_data.get("scroll"),
+                splitter_sizes=tab_data.get("splitter_sizes"),
             )
         if not self.tabs:
             self.add_tab(title="Буфер 1", content="", language="", select=False)
@@ -1203,6 +1357,12 @@ class DevopsNotepad(QMainWindow):
         self.on_tab_changed(active_widget.currentIndex(), self.active_pane)
         self.restore_geometry(state)
         self.keep_action.setChecked(bool(state.get("keep_above", False)))
+        self._sync_reopen_action()
+        if self._load_warning:
+            QTimer.singleShot(0, self.show_load_warning)
+        # Уборка старых осиротевших картинок — не на старте, чтобы не
+        # задерживать появление окна.
+        QTimer.singleShot(3000, self.cleanup_orphan_screenshots)
 
     # ------------------------------------------------------------- данные
 
@@ -1221,6 +1381,7 @@ class DevopsNotepad(QMainWindow):
             "height": 620,
             "x": None,
             "y": None,
+            "maximized": False,
         }
         if not DATA_FILE.exists():
             return default
@@ -1234,17 +1395,46 @@ class DevopsNotepad(QMainWindow):
                 default["tabs"] = []
             default["tabs"] = [t for t in default["tabs"] if isinstance(t, dict)]
         except Exception as exc:  # битый конфиг не должен мешать запуску
-            backup = DATA_FILE.with_suffix(".json.bak")
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            backup = DATA_FILE.with_name(
+                f"{DATA_FILE.stem}.corrupt-{stamp}{DATA_FILE.suffix}"
+            )
             try:
                 os.replace(DATA_FILE, backup)
+                self._load_backup_path = backup
             except OSError:
-                pass
+                backup = None
+            self._load_warning = (
+                f"Не удалось прочитать {DATA_FILE}:\n{exc}\n\n"
+                + (
+                    f"Повреждённый файл сохранён как:\n{backup}"
+                    if backup is not None
+                    else "Резервную копию создать не удалось."
+                )
+            )
             print(
                 f"Не удалось прочитать {DATA_FILE}: {exc}. "
                 f"Старый файл сохранён как {backup}",
                 file=sys.stderr,
             )
+            # Не копим повреждённые копии бесконечно.
+            try:
+                old_backups = sorted(
+                    DATA_FILE.parent.glob(f"{DATA_FILE.stem}.corrupt-*")
+                )
+                for old in old_backups[:-5]:
+                    old.unlink(missing_ok=True)
+            except OSError:
+                pass
         return default
+
+    def show_load_warning(self):
+        if not self._load_warning:
+            return
+        message = self._load_warning
+        self._load_warning = None
+        self.status_left.setText("Файл заметок был повреждён — создана резервная копия")
+        QMessageBox.warning(self, "Повреждённый файл заметок", message)
 
     def save_state(self):
         """Атомарная запись; файл с возможными токенами доступен только владельцу."""
@@ -1261,10 +1451,12 @@ class DevopsNotepad(QMainWindow):
                 if note not in ordered:
                     ordered.append(note)
             tabs = []
+            entries = []
             for note in ordered:
                 editor = note["editor"]
-                tabs.append(
-                    {
+                cached = note.get("_saved_dict")
+                if note.get("dirty") or not isinstance(cached, dict):
+                    tab = {
                         "id": note["id"],
                         "title": note["title"],
                         "content": editor.toPlainText(),
@@ -1274,12 +1466,31 @@ class DevopsNotepad(QMainWindow):
                         "screenshots": list(note.get("screenshots", [])),
                         "show_image": bool(note.get("show_image")),
                         "pane": note.get("pane", "left"),
+                        "language_locked": bool(note.get("language_locked")),
+                    }
+                else:
+                    # Содержимое не менялось — не сериализуем весь текст заново.
+                    tab = dict(cached)
+                # Эти поля меняются без правки текста, поэтому берём их живьём.
+                tab.update(
+                    {
+                        "screenshot_index": int(note.get("screenshot_index", 0)),
+                        "cursor": editor.textCursor().position(),
+                        "scroll": editor.verticalScrollBar().value(),
+                        "splitter_sizes": list(note["splitter"].sizes()),
+                        "show_image": bool(note.get("show_image")),
+                        "preview": bool(note.get("show_preview")),
+                        "language": note["language"] or "",
+                        "language_locked": bool(note.get("language_locked")),
+                        "pane": note.get("pane", "left"),
                     }
                 )
+                tabs.append(tab)
+                entries.append((note, tab))
 
             geometry = self.geometry()
             state = {
-                "version": 2,
+                "version": 3,
                 "saved_at": datetime.now().isoformat(timespec="seconds"),
                 "tabs": tabs,
                 "active": self.tabs_widget.currentIndex(),
@@ -1305,6 +1516,7 @@ class DevopsNotepad(QMainWindow):
                 "height": geometry.height(),
                 "x": geometry.x(),
                 "y": geometry.y(),
+                "maximized": bool(self.isMaximized()),
             }
 
             fd, tmp_path = tempfile.mkstemp(
@@ -1324,9 +1536,13 @@ class DevopsNotepad(QMainWindow):
                 if os.path.exists(tmp_path):
                     os.unlink(tmp_path)
 
+            for note, tab in entries:
+                note["dirty"] = False
+                note["_saved_dict"] = dict(tab)
             self.status_left.setText(
                 "Сохранено в " + datetime.now().strftime("%H:%M:%S")
             )
+            self.update_window_title()
         except Exception as exc:
             self.status_left.setText(f"Ошибка сохранения: {exc}")
             print(f"Ошибка сохранения: {exc}", file=sys.stderr)
@@ -1352,14 +1568,17 @@ class DevopsNotepad(QMainWindow):
         x = state.get("x")
         y = state.get("y")
         self.resize(width, height)
-        if x is None or y is None:
-            return
-        screen = QApplication.primaryScreen()
-        if screen is not None:
-            area = screen.availableGeometry()
-            x = max(area.left(), min(int(x), area.right() - 120))
-            y = max(area.top(), min(int(y), area.bottom() - 120))
-        self.move(int(x), int(y))
+        if x is not None and y is not None:
+            screen = QApplication.primaryScreen()
+            if screen is not None:
+                area = screen.availableGeometry()
+                x = max(area.left(), min(int(x), area.right() - 120))
+                y = max(area.top(), min(int(y), area.bottom() - 120))
+            self.move(int(x), int(y))
+        if state.get("maximized"):
+            self.setWindowState(
+                self.windowState() | Qt.WindowState.WindowMaximized
+            )
 
     # ---------------------------------------------------------------- UI
 
@@ -1462,6 +1681,7 @@ class DevopsNotepad(QMainWindow):
         self.title_entry = QLineEdit()
         self.title_entry.setPlaceholderText("Название вкладки (F2)")
         self.title_entry.setMinimumWidth(150)
+        self.title_entry.setClearButtonEnabled(True)
         self.title_entry.textEdited.connect(self.on_title_edited)
         self.title_entry.editingFinished.connect(self.on_title_finished)
         row2.addWidget(self.title_entry, 1)
@@ -1485,9 +1705,9 @@ class DevopsNotepad(QMainWindow):
 
         row2.addWidget(QLabel("Шрифт:"))
         self.font_spin = QSpinBox()
-        self.font_spin.setRange(9, 24)
+        self.font_spin.setRange(MIN_FONT_SIZE, MAX_FONT_SIZE)
         self.font_spin.setValue(self.font_size)
-        self.font_spin.setToolTip("Размер шрифта редактора")
+        self.font_spin.setToolTip("Размер шрифта редактора (Ctrl+колесо, Ctrl+±)")
         self.font_spin.valueChanged.connect(self.on_font_changed)
         row2.addWidget(self.font_spin)
 
@@ -1515,10 +1735,16 @@ class DevopsNotepad(QMainWindow):
         self.view_splitter.addWidget(self.tabs_widget)
         self.view_splitter.addWidget(self.tabs_widget_right)
         self.tabs_widget_right.setVisible(False)
-        outer.addWidget(self.view_splitter, 1)
 
         self.search_panel = self.build_search_panel()
-        outer.addWidget(self.search_panel)
+        # Вертикальный сплиттер позволяет растянуть результаты поиска.
+        self.main_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.main_splitter.setChildrenCollapsible(False)
+        self.main_splitter.addWidget(self.view_splitter)
+        self.main_splitter.addWidget(self.search_panel)
+        self.main_splitter.setStretchFactor(0, 1)
+        self.main_splitter.setStretchFactor(1, 0)
+        outer.addWidget(self.main_splitter, 1)
 
         # --- статус ----------------------------------------------------------
         self.status_left = QLabel("Готово")
@@ -1540,7 +1766,11 @@ class DevopsNotepad(QMainWindow):
         widget.setProperty("pane", pane)
         widget.setAcceptDrops(True)
         widget.installEventFilter(self)
-        widget.setTabBar(ColorTabBar(widget))
+        bar = ColorTabBar(widget)
+        widget.setTabBar(bar)
+        bar.tab_middle_clicked.connect(
+            lambda index, p=pane: self.on_tab_middle_clicked(index, p)
+        )
         widget.setTabsClosable(True)
         widget.setDocumentMode(True)
         widget.tabCloseRequested.connect(
@@ -1566,14 +1796,16 @@ class DevopsNotepad(QMainWindow):
         row.setSpacing(6)
         row.addWidget(QLabel("Найти:"))
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("Фрагмент текста")
+        self.search_input.setPlaceholderText("Фрагмент текста или regex")
         self.search_input.setToolTip("Ctrl+F — открыть поиск, Enter — найти дальше")
+        self.search_input.setClearButtonEnabled(True)
         self.search_input.returnPressed.connect(lambda: self.find_next(1))
         row.addWidget(self.search_input, 1)
 
         row.addWidget(QLabel("Заменить:"))
         self.replace_input = QLineEdit()
         self.replace_input.setPlaceholderText("Новый текст")
+        self.replace_input.setClearButtonEnabled(True)
         self.replace_input.returnPressed.connect(lambda: self.find_next(1))
         row.addWidget(self.replace_input, 1)
 
@@ -1595,13 +1827,19 @@ class DevopsNotepad(QMainWindow):
         options.setSpacing(10)
         self.case_check = QCheckBox("С учётом регистра")
         self.word_check = QCheckBox("Только слово")
+        self.regex_check = QCheckBox("Regex")
+        self.regex_check.setToolTip(
+            "Регулярное выражение: .*  \\d+  ^начало  конец$"
+        )
         self.all_tabs_check = QCheckBox("Во всех вкладках")
         self.all_tabs_check.setChecked(True)
         self.case_check.toggled.connect(self.schedule_search)
         self.word_check.toggled.connect(self.schedule_search)
+        self.regex_check.toggled.connect(self.schedule_search)
         self.all_tabs_check.toggled.connect(self.schedule_search)
         options.addWidget(self.case_check)
         options.addWidget(self.word_check)
+        options.addWidget(self.regex_check)
         options.addWidget(self.all_tabs_check)
         options.addStretch(1)
         self.search_count = QLabel("")
@@ -1609,7 +1847,7 @@ class DevopsNotepad(QMainWindow):
         layout.addLayout(options)
 
         self.results_list = QListWidget()
-        self.results_list.setMaximumHeight(84)
+        self.results_list.setMinimumHeight(84)
         self.results_list.setToolTip(
             "Двойной клик переходит к совпадению; Esc закрывает панель"
         )
@@ -1628,12 +1866,17 @@ class DevopsNotepad(QMainWindow):
     def open_search(self, replace_mode=False):
         """Показать панель поиска; Ctrl+F — поиск, Ctrl+H — замена."""
         self.search_panel.setVisible(True)
+        if hasattr(self, "main_splitter"):
+            sizes = self.main_splitter.sizes()
+            if len(sizes) == 2 and sizes[1] < 120:
+                total = max(sum(sizes), 320)
+                self.main_splitter.setSizes([max(200, total - 140), 140])
         target = self.replace_input if replace_mode else self.search_input
         if not replace_mode:
             editor = self.current_editor()
             if editor is not None:
                 selected = editor.textCursor().selectedText().replace("\u2029", "\n")
-                if selected and not self.search_input.text():
+                if selected and "\n" not in selected and not self.search_input.text():
                     self.search_input.setText(selected)
         self.run_search()
         target.setFocus()
@@ -1642,6 +1885,8 @@ class DevopsNotepad(QMainWindow):
     def close_search(self):
         self.search_timer.stop()
         self.search_panel.setVisible(False)
+        for note in self.tabs:
+            note["editor"].clear_search_selections()
         editor = self.current_editor()
         if editor is not None:
             editor.setFocus()
@@ -1659,21 +1904,50 @@ class DevopsNotepad(QMainWindow):
 
     @staticmethod
     def find_matches(note, pattern):
-        """Совпадения в заметке: позиции в документе и номер строки."""
+        """Совпадения в заметке: позиции в документе и номер строки.
+
+        Номер строки считается за один проход по тексту, а не через
+        text.count("\\n", 0, start) для каждого совпадения — иначе на
+        больших буферах поиск превращается в O(n²).
+        """
         text = note["editor"].toPlainText()
         matches = []
+        line = 1
+        cursor = 0
         for found in pattern.finditer(text):
             start, end = found.span()
+            line += text.count("\n", cursor, start)
+            cursor = start
             matches.append(
                 {
                     "note": note,
                     "start": start,
                     "end": end,
-                    "line": text.count("\n", 0, start) + 1,
+                    "line": line,
                     "text": text[start:end],
                 }
             )
         return matches
+
+    def update_search_highlights(self):
+        """Подсветить все совпадения в редакторах, текущее — ярче."""
+        if not self.search_panel.isVisible():
+            return
+        by_note = {}
+        for index, match in enumerate(self._search_results):
+            by_note.setdefault(id(match["note"]), []).append((match, index))
+        for note in self.tabs:
+            entries = by_note.get(id(note), [])
+            note["editor"].set_search_selections(
+                [
+                    (match["start"], match["end"], index == self._search_index)
+                    for match, index in entries
+                ]
+            )
+
+    def clear_search_highlights(self):
+        for note in self.tabs:
+            note["editor"].clear_search_selections()
 
     def run_search(self):
         """Пересобрать список совпадений по всем выбранным буферам."""
@@ -1682,20 +1956,23 @@ class DevopsNotepad(QMainWindow):
         self._search_index = -1
         self.results_list.clear()
         self._search_dirty = False
+        self.clear_search_highlights()
 
         needle = self.search_input.text()
         if not needle:
             self.search_count.setText("")
             return
 
-        flags = 0 if self.case_check.isChecked() else re.IGNORECASE
-        expression = re.escape(needle)
+        flags = re.MULTILINE
+        if not self.case_check.isChecked():
+            flags |= re.IGNORECASE
+        expression = needle if self.regex_check.isChecked() else re.escape(needle)
         if self.word_check.isChecked():
-            expression = r"\b" + expression + r"\b"
+            expression = r"\b(?:" + expression + r")\b"
         try:
             pattern = re.compile(expression, flags)
-        except re.error:
-            self.search_count.setText("Некорректный запрос")
+        except re.error as exc:
+            self.search_count.setText(f"Некорректный regex: {exc}")
             return
 
         for note in self.search_scope_notes():
@@ -1714,6 +1991,7 @@ class DevopsNotepad(QMainWindow):
 
         count = len(self._search_results)
         self.search_count.setText(f"Найдено: {count}" if count else "Нет совпадений")
+        self.update_search_highlights()
 
     def find_next(self, direction=1):
         if not self.search_panel.isVisible():
@@ -1761,6 +2039,7 @@ class DevopsNotepad(QMainWindow):
         editor.setFocus()
         editor.ensureCursorVisible()
         self.results_list.setCurrentRow(index)
+        self.update_search_highlights()
 
     def on_result_double_clicked(self, item):
         index = self.results_list.row(item)
@@ -1844,6 +2123,18 @@ class DevopsNotepad(QMainWindow):
         menu_bar = self.menuBar()
 
         file_menu = menu_bar.addMenu("Файл")
+        self.open_action = QAction("Открыть файл…", self)
+        self.open_action.setShortcut(QKeySequence("Ctrl+O"))
+        self.open_action.setToolTip("Открыть текстовый файл или картинку в новой вкладке")
+        self.open_action.triggered.connect(self.on_open_files)
+        file_menu.addAction(self.open_action)
+
+        self.save_as_action = QAction("Сохранить в файл…", self)
+        self.save_as_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        self.save_as_action.setToolTip("Сохранить текущий буфер в обычный файл")
+        self.save_as_action.triggered.connect(self.on_save_as)
+        file_menu.addAction(self.save_as_action)
+        file_menu.addSeparator()
         file_menu.addAction(self.new_action)
         file_menu.addAction(self.save_action)
         file_menu.addAction(self.copy_action)
@@ -1871,7 +2162,7 @@ class DevopsNotepad(QMainWindow):
         prev_shot.triggered.connect(lambda: self.on_next_screenshot(-1))
         screenshots_menu.addAction(prev_shot)
         remove_shot = QAction("Убрать скриншот", self)
-        remove_shot.triggered.connect(self.on_remove_screenshot)
+        remove_shot.triggered.connect(lambda: self.on_remove_screenshot())
         screenshots_menu.addAction(remove_shot)
         file_menu.addSeparator()
         quit_action = QAction("Выход", self)
@@ -1886,6 +2177,14 @@ class DevopsNotepad(QMainWindow):
         replace_action.setToolTip("Открыть панель поиска и замены")
         replace_action.triggered.connect(lambda: self.open_search(True))
         edit_menu.addAction(replace_action)
+        find_next_action = QAction("Найти далее", self)
+        find_next_action.setShortcut(QKeySequence("F3"))
+        find_next_action.triggered.connect(lambda: self.find_next(1))
+        edit_menu.addAction(find_next_action)
+        find_prev_action = QAction("Найти ранее", self)
+        find_prev_action.setShortcut(QKeySequence("Shift+F3"))
+        find_prev_action.triggered.connect(lambda: self.find_next(-1))
+        edit_menu.addAction(find_prev_action)
 
         tab_menu = menu_bar.addMenu("Вкладка")
         rename_action = QAction("Переименовать", self)
@@ -1899,6 +2198,11 @@ class DevopsNotepad(QMainWindow):
         close_action.setShortcut(QKeySequence("Ctrl+W"))
         close_action.triggered.connect(self.on_close_current)
         tab_menu.addAction(close_action)
+        self.reopen_action = QAction("Вернуть закрытую вкладку", self)
+        self.reopen_action.setShortcut(QKeySequence("Ctrl+Shift+T"))
+        self.reopen_action.setToolTip("Открыть последнюю закрытую вкладку")
+        self.reopen_action.triggered.connect(self.reopen_closed_tab)
+        tab_menu.addAction(self.reopen_action)
         tab_menu.addSeparator()
         prev_action = QAction("Предыдущая вкладка", self)
         prev_action.setShortcut(QKeySequence("Ctrl+PgUp"))
@@ -1953,13 +2257,21 @@ class DevopsNotepad(QMainWindow):
             self.theme_actions[theme_id] = action
         view_menu.addSeparator()
         bigger_action = QAction("Увеличить шрифт", self)
-        bigger_action.setShortcut(QKeySequence("Ctrl++"))
+        bigger_action.setShortcuts(
+            [QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")]
+        )
         bigger_action.triggered.connect(lambda: self.apply_font_size(self.font_size + 1))
         view_menu.addAction(bigger_action)
         smaller_action = QAction("Уменьшить шрифт", self)
         smaller_action.setShortcut(QKeySequence("Ctrl+-"))
         smaller_action.triggered.connect(lambda: self.apply_font_size(self.font_size - 1))
         view_menu.addAction(smaller_action)
+        reset_zoom_action = QAction("Сбросить размер шрифта", self)
+        reset_zoom_action.setShortcut(QKeySequence("Ctrl+0"))
+        reset_zoom_action.triggered.connect(
+            lambda: self.apply_font_size(DEFAULT_FONT_SIZE)
+        )
+        view_menu.addAction(reset_zoom_action)
 
         markdown_menu = menu_bar.addMenu("Markdown")
         markdown_menu.addAction(self.preview_action)
@@ -1968,6 +2280,14 @@ class DevopsNotepad(QMainWindow):
             markdown_menu.addAction(action)
 
         help_menu = menu_bar.addMenu("Справка")
+        shortcuts_action = QAction("Горячие клавиши", self)
+        shortcuts_action.setShortcut(QKeySequence("F1"))
+        shortcuts_action.triggered.connect(self.on_shortcuts)
+        help_menu.addAction(shortcuts_action)
+        config_action = QAction("Открыть папку конфигурации", self)
+        config_action.triggered.connect(self.on_open_config_dir)
+        help_menu.addAction(config_action)
+        help_menu.addSeparator()
         about_action = QAction("О программе", self)
         about_action.triggered.connect(self.on_about)
         help_menu.addAction(about_action)
@@ -2063,7 +2383,7 @@ class DevopsNotepad(QMainWindow):
         self.apply_font_size(value)
 
     def apply_font_size(self, size, save=True):
-        self.font_size = self._clamp(int(size), 9, 24)
+        self.font_size = self._clamp(int(size), MIN_FONT_SIZE, MAX_FONT_SIZE)
         self.editor_font.setPointSize(self.font_size)
         for note in self.tabs:
             note["editor"].apply_font(self.editor_font)
@@ -2074,6 +2394,7 @@ class DevopsNotepad(QMainWindow):
         finally:
             self.updating_ui = False
         if save:
+            self.status_left.setText(f"Размер шрифта: {self.font_size}")
             self.schedule_save()
 
     def on_opacity_changed(self, value):
@@ -2130,6 +2451,13 @@ class DevopsNotepad(QMainWindow):
                 [note.get("color") or "#4a90e2" for note in notes],
                 [note["id"] for note in notes],
             )
+            for index, note in enumerate(notes):
+                language = note.get("language") or "текст"
+                widget.setTabToolTip(
+                    index,
+                    f"{note['title']} · {language}\n"
+                    "Двойной клик — переименовать, средняя кнопка — закрыть",
+                )
             bar.pane = pane
             bar.drop_handler = self.on_tab_dropped
 
@@ -2191,12 +2519,18 @@ class DevopsNotepad(QMainWindow):
         pane="left",
         select=True,
         note_id=None,
+        language_locked=False,
+        screenshot_index=0,
+        cursor=None,
+        scroll=None,
+        splitter_sizes=None,
     ):
         title = self.unique_title(title)
         note = {
             "id": note_id or uuid.uuid4().hex,
             "title": title,
             "language": "",
+            "language_locked": bool(language_locked),
             "color": color or TAB_COLORS[len(self.tabs) % len(TAB_COLORS)],
             "show_preview": False,
             "preview": None,
@@ -2204,9 +2538,11 @@ class DevopsNotepad(QMainWindow):
             "dirty": False,
             # Скриншоты хранятся файлами, здесь — пути относительно CONFIG_DIR.
             "screenshots": list(screenshots or []),
-            "screenshot_index": 0,
+            "screenshot_index": max(0, int(screenshot_index or 0)),
             "show_image": bool(show_image),
             "image_pane": None,
+            "image_cache_path": None,
+            "image_cache_pixmap": None,
             # В какой панели находится вкладка: left/right.
             "pane": pane if pane in ("left", "right") else "left",
         }
@@ -2215,6 +2551,9 @@ class DevopsNotepad(QMainWindow):
         note["editor"].setPlainText(content or "")
         note["editor"].image_paste_handler = (
             lambda image, n=note: self.add_screenshot_image(n, image)
+        )
+        note["editor"].zoom_handler = (
+            lambda steps: self.apply_font_size(self.font_size + int(steps))
         )
         note["highlighter"] = PygmentsHighlighter(note["editor"].document())
 
@@ -2254,7 +2593,7 @@ class DevopsNotepad(QMainWindow):
         nav.addWidget(note["image_next_btn"])
         image_layout.addLayout(nav)
 
-        note["image_label"] = QLabel()
+        note["image_label"] = ScreenshotLabel()
         note["image_label"].setAlignment(Qt.AlignmentFlag.AlignCenter)
         note["image_label"].setMinimumWidth(120)
         note["image_label"].setWordWrap(True)
@@ -2266,6 +2605,9 @@ class DevopsNotepad(QMainWindow):
         note["image_label"].setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         note["image_label"].setContextMenuPolicy(
             Qt.ContextMenuPolicy.CustomContextMenu
+        )
+        note["image_label"].resize_callback = (
+            lambda n=note: self.update_image_pane(n)
         )
         note["image_label"].customContextMenuRequested.connect(
             lambda position, n=note: self.on_screenshot_context_menu(n, position)
@@ -2303,6 +2645,15 @@ class DevopsNotepad(QMainWindow):
         note["editor"].textChanged.connect(
             lambda n=note: self.on_editor_changed(n)
         )
+        note["editor"].cursorPositionChanged.connect(
+            lambda n=note: self.on_cursor_moved(n)
+        )
+        note["splitter"].splitterMoved.connect(
+            lambda *_, n=note: self.on_splitter_moved(n)
+        )
+        note["_pending_splitter_sizes"] = (
+            list(splitter_sizes) if isinstance(splitter_sizes, list) else None
+        )
         note["show_preview"] = bool(show_preview)
 
         self.tabs.append(note)
@@ -2314,6 +2665,10 @@ class DevopsNotepad(QMainWindow):
         self.install_close_button_filter(note)
         self.update_image_pane(note)
         self.refresh_tab_colors()
+        QTimer.singleShot(
+            0,
+            lambda n=note, c=cursor, s=scroll: self._restore_tab_view(n, c, s),
+        )
 
         if select:
             pane_widget.setCurrentIndex(index)
@@ -2335,15 +2690,19 @@ class DevopsNotepad(QMainWindow):
             )
 
     def set_language(self, note, lang_id, update_combo=True):
-        note["language"] = lang_id or ""
+        new_language = lang_id or ""
+        changed = new_language != note["language"]
+        note["language"] = new_language
         lexer = lexer_for_language(lang_id)
         # Переподсветка меняет документ технически, но это не правка пользователя:
         # не помечаем заметку грязной и не сбрасываем результат поиска.
-        blocked = note["editor"].blockSignals(True)
-        try:
-            note["highlighter"].set_lexer(lexer, self.token_formats)
-        finally:
-            note["editor"].blockSignals(blocked)
+        # При простом переключении вкладки язык тот же — не пересчитываем заново.
+        if changed or note["highlighter"].lexer is None:
+            blocked = note["editor"].blockSignals(True)
+            try:
+                note["highlighter"].set_lexer(lexer, self.token_formats)
+            finally:
+                note["editor"].blockSignals(blocked)
         note["editor"].setLineWrapMode(
             QPlainTextEdit.LineWrapMode.WidgetWidth
             if self.word_wrap
@@ -2387,8 +2746,59 @@ class DevopsNotepad(QMainWindow):
                 if note.get("dirty")
                 else "Сохранено"
             )
+            self.update_window_title()
         finally:
             self.updating_ui = False
+
+    def update_window_title(self):
+        """Заголовок окна: имя буфера, маркер изменений и панель."""
+        if self._suppress_update_title:
+            return
+        note = self.current_note()
+        parts = [APP_NAME]
+        if note is not None:
+            name = note.get("title") or "Буфер"
+            if note.get("dirty"):
+                name += " •"
+            parts.append(name)
+        self._suppress_update_title = True
+        try:
+            self.setWindowTitle(" — ".join(parts))
+        finally:
+            self._suppress_update_title = False
+
+    def _restore_tab_view(self, note, cursor=None, scroll=None):
+        """Восстановить позицию курсора, прокрутку и размеры сплиттера."""
+        if note not in self.tabs:
+            return
+        editor = note["editor"]
+        if isinstance(cursor, int) and cursor >= 0:
+            text_cursor = QTextCursor(editor.document())
+            text_cursor.setPosition(min(cursor, editor.document().characterCount() - 1))
+            editor.setTextCursor(text_cursor)
+        if isinstance(scroll, int) and scroll >= 0:
+            editor.verticalScrollBar().setValue(scroll)
+        sizes = note.get("_pending_splitter_sizes")
+        note["_pending_splitter_sizes"] = None
+        if isinstance(sizes, list) and len(sizes) == note["splitter"].count():
+            note["splitter"].setSizes([max(60, int(size)) for size in sizes])
+
+    def on_cursor_moved(self, note):
+        if note is not self.current_note():
+            return
+        cursor = note["editor"].textCursor()
+        line = cursor.blockNumber() + 1
+        column = cursor.positionInBlock() + 1
+        if note.get("dirty"):
+            self.status_left.setText(
+                f"Есть несохранённые изменения…   Строка {line}, столбец {column}"
+            )
+        else:
+            self.status_left.setText(f"Строка {line}, столбец {column}")
+
+    def on_splitter_moved(self, note):
+        # Размеры панелей сохраняются отдельными полями, содержимое не менялось.
+        self.schedule_save()
 
     def on_title_edited(self, text):
         if self.updating_ui:
@@ -2404,6 +2814,8 @@ class DevopsNotepad(QMainWindow):
             pane_widget.setTabText(index, text)
         note["dirty"] = True
         self.schedule_save()
+        if note is self.current_note():
+            self.update_window_title()
 
     def on_title_finished(self):
         if self.updating_ui:
@@ -2434,6 +2846,8 @@ class DevopsNotepad(QMainWindow):
             self.updating_ui = False
         note["dirty"] = True
         self.schedule_save()
+        if note is self.current_note():
+            self.update_window_title()
 
     def on_rename(self):
         note = self.current_note()
@@ -2460,6 +2874,139 @@ class DevopsNotepad(QMainWindow):
         )
         self.schedule_save()
         self.title_entry.setFocus()
+
+    # --------------------------------------------------- файлы и экспорт
+
+    def on_open_files(self):
+        paths, _filter = QFileDialog.getOpenFileNames(
+            self, "Открыть файлы", "", TEXT_FILE_FILTER
+        )
+        if not paths:
+            return
+        opened = 0
+        for path in paths:
+            if self.open_path_in_new_tab(path):
+                opened += 1
+        if opened:
+            self.status_left.setText(f"Открыто файлов: {opened}")
+
+    def open_path_in_new_tab(self, path, pane=None, show_errors=True):
+        """Открыть текстовый файл или картинку в новой вкладке."""
+        path = Path(path)
+        pane = pane or self.current_pane()
+        if pane not in ("left", "right"):
+            pane = "left"
+        try:
+            size = path.stat().st_size
+        except OSError as exc:
+            if show_errors:
+                self.status_left.setText(f"Не удалось открыть {path.name}: {exc}")
+            return None
+        if path.suffix.lower() in SCREENSHOT_EXTS:
+            note = self.add_tab(
+                title=path.stem or "Картинка",
+                content="",
+                language="",
+                pane=pane,
+            )
+            self.add_screenshot_path(note, path)
+            return note
+        if size > MAX_IMPORT_BYTES:
+            if show_errors:
+                QMessageBox.warning(
+                    self,
+                    "Файл слишком большой",
+                    f"{path.name}: {size / (1024 * 1024):.1f} МБ. "
+                    f"Максимум — {MAX_IMPORT_BYTES // (1024 * 1024)} МБ.",
+                )
+            return None
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            if show_errors:
+                self.status_left.setText(f"Не удалось прочитать {path.name}: {exc}")
+            return None
+        for encoding in ("utf-8-sig", "utf-8", "cp1251"):
+            try:
+                text = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                text = None
+        if text is None:
+            text = raw.decode("utf-8", errors="replace")
+        language = language_for_path(path)
+        return self.add_tab(
+            title=path.stem or path.name or "Файл",
+            content=text,
+            language=language or "",
+            pane=pane,
+            language_locked=language is not None,
+        )
+
+    def on_files_dropped(self, urls, pane=None):
+        opened = 0
+        for url in urls:
+            if not url.isLocalFile():
+                continue
+            if self.open_path_in_new_tab(url.toLocalFile(), pane=pane):
+                opened += 1
+        if opened:
+            self.status_left.setText(f"Открыто файлов: {opened}")
+
+    def on_save_as(self):
+        note = self.current_note()
+        if note is None:
+            return
+        safe_title = re.sub(r"[\\/:*?\"<>|]+", "_", note.get("title") or "Буфер")
+        filters = (
+            "Текст (*.txt);;Markdown (*.md);;YAML (*.yaml);;JSON (*.json);;"
+            "Все файлы (*)"
+        )
+        path, selected = QFileDialog.getSaveFileName(
+            self, "Сохранить в файл", safe_title, filters
+        )
+        if not path:
+            return
+        path = Path(path)
+        if not path.suffix:
+            options = filters.split(";;")
+            try:
+                index = options.index(selected)
+            except ValueError:
+                index = 0
+            extension = {1: ".md", 2: ".yaml", 3: ".json"}.get(index, ".txt")
+            path = path.with_suffix(extension)
+        try:
+            path.write_text(note["editor"].toPlainText(), encoding="utf-8")
+        except OSError as exc:
+            QMessageBox.warning(self, "Сохранение", f"Не удалось записать файл:\n{exc}")
+            return
+        self.status_left.setText(f"Сохранено в {path}")
+
+    def on_shortcuts(self):
+        QMessageBox.information(
+            self,
+            "Горячие клавиши",
+            "<b>Файлы и вкладки</b><br>"
+            "Ctrl+N — новый буфер<br>"
+            "Ctrl+O — открыть файл<br>"
+            "Ctrl+Shift+S — сохранить в файл<br>"
+            "Ctrl+W — закрыть вкладку<br>"
+            "Ctrl+Shift+T — вернуть закрытую вкладку<br>"
+            "Ctrl+PgUp / Ctrl+PgDown — предыдущая / следующая вкладка<br><br>"
+            "<b>Текст</b><br>"
+            "Ctrl+F — поиск, Ctrl+H — замена, F3 / Shift+F3 — далее / ранее<br>"
+            "Ctrl+Shift+V — вставить картинку из буфера<br>"
+            "Ctrl+Alt+C — копировать скриншот<br>"
+            "Ctrl++ / Ctrl+- / Ctrl+0 — размер шрифта<br>"
+            "Ctrl+колесо — изменить шрифт<br>"
+            "F1 — эта справка",
+        )
+
+    def on_open_config_dir(self):
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(CONFIG_DIR)))
+        self.status_left.setText(f"Открыта папка конфигурации: {CONFIG_DIR}")
 
     def on_tab_close_requested(self, index, pane="left"):
         # Клик по «×» приходит сразу; откладываем закрытие, чтобы двойной
@@ -2491,6 +3038,72 @@ class DevopsNotepad(QMainWindow):
         if note is not None:
             self.close_tab(note)
 
+    def _remember_closed(self, note):
+        """Запомнить закрытую вкладку для Ctrl+Shift+T."""
+        if note is None:
+            return
+        self._closed_notes.append(
+            {
+                "title": note.get("title") or "Буфер",
+                "content": note["editor"].toPlainText(),
+                "language": note.get("language") or "",
+                "language_locked": bool(note.get("language_locked")),
+                "color": note.get("color") or "",
+                "show_preview": bool(note.get("show_preview")),
+                "screenshots": list(note.get("screenshots", [])),
+                "screenshot_index": int(note.get("screenshot_index", 0)),
+                "show_image": bool(note.get("show_image")),
+                "pane": note.get("pane", "left"),
+            }
+        )
+        del self._closed_notes[:-CLOSED_TAB_HISTORY]
+        self._sync_reopen_action()
+
+    def _sync_reopen_action(self):
+        action = getattr(self, "reopen_action", None)
+        if action is not None:
+            action.setEnabled(bool(self._closed_notes))
+
+    def reopen_closed_tab(self):
+        if not self._closed_notes:
+            self.status_left.setText("Нет закрытых вкладок для восстановления")
+            return
+        data = self._closed_notes.pop()
+        pane = data.get("pane", "left")
+        if pane == "right" and not self.pane_widget("right").isVisible():
+            pane = "left"
+        note = self.add_tab(
+            title=data.get("title") or "Буфер",
+            content=data.get("content", ""),
+            language=data.get("language") or "",
+            color=data.get("color") or None,
+            show_preview=bool(data.get("show_preview")),
+            screenshots=data.get("screenshots", []),
+            show_image=bool(data.get("show_image")),
+            pane=pane,
+            language_locked=bool(data.get("language_locked")),
+            screenshot_index=data.get("screenshot_index", 0),
+        )
+        if note is not None:
+            self.active_pane = pane
+            self.on_tab_changed(
+                self.pane_widget(pane).indexOf(note["splitter"]), pane
+            )
+            if note.get("show_preview"):
+                preview = self.ensure_preview(note)
+                preview.show()
+                self.refresh_preview(note)
+            self.status_left.setText(f"Восстановлена вкладка «{note['title']}»")
+        self._sync_reopen_action()
+        self.schedule_save()
+
+    def on_tab_middle_clicked(self, index, pane="left"):
+        note = self.note_for_index(index, pane)
+        if note is None:
+            return
+        self.cancel_pending_tab_close()
+        self.close_tab(note)
+
     def close_tab(self, note):
         if note not in self.tabs:
             return
@@ -2500,14 +3113,39 @@ class DevopsNotepad(QMainWindow):
         pane_widget = self.pane_widget(pane)
         if len(self.tabs) == 1:
             # Окно должно оставаться с рабочим буфером даже после Ctrl+W.
-            note["editor"].setPlainText("")
-            index = pane_widget.indexOf(note["splitter"])
+            if note["editor"].toPlainText().strip():
+                self._remember_closed(note)
+            note["editor"].blockSignals(True)
+            try:
+                note["editor"].setPlainText("")
+            finally:
+                note["editor"].blockSignals(False)
             note["title"] = "Буфер 1"
+            note["language"] = ""
+            note["language_locked"] = False
+            note["screenshots"] = []
+            note["screenshot_index"] = 0
+            note["show_image"] = False
+            note["show_preview"] = False
+            note["dirty"] = False
+            note["_saved_dict"] = None
+            note["preview_dirty"] = True
+            if note.get("preview") is not None:
+                note["preview"].clear()
+                note["preview"].hide()
+            self.refresh_tab_colors()
+            self.update_image_pane(note)
+            index = pane_widget.indexOf(note["splitter"])
             pane_widget.setTabText(index, note["title"])
             self.on_tab_changed(index, pane)
             self.schedule_save()
             return
 
+        self._remember_closed(note)
+        # Файл скриншота может использоваться другой вкладкой — удаляем
+        # только осиротевшие ссылки, иначе картинка останется на диске.
+        for stored in note.get("screenshots", []):
+            self.delete_unreferenced_screenshot(stored, exclude_note=note)
         index = pane_widget.indexOf(note["splitter"])
         pane_widget.removeTab(index)
         self.tabs.remove(note)
@@ -2519,6 +3157,7 @@ class DevopsNotepad(QMainWindow):
         self.refresh_tab_colors()
         active = self.pane_widget(self.active_pane)
         self.on_tab_changed(active.currentIndex(), self.active_pane)
+        self.update_window_title()
         self.schedule_save()
 
     def on_tab_double_clicked(self, index, pane="left"):
@@ -2601,6 +3240,8 @@ class DevopsNotepad(QMainWindow):
         label = note.get("image_label", pane)
         if pane is None or label is None:
             return
+        if note.get("_updating_image"):
+            return
         screenshots = note.get("screenshots", [])
         prev_btn = note.get("image_prev_btn")
         next_btn = note.get("image_next_btn")
@@ -2616,6 +3257,8 @@ class DevopsNotepad(QMainWindow):
             label.clear()
             label.setText("Нет скриншота")
             label.setToolTip("")
+            note["image_cache_key"] = None
+            note["image_cache_pixmap"] = None
             if counter is not None:
                 counter.setText("")
             pane.setVisible(bool(note.get("show_image")))
@@ -2624,22 +3267,41 @@ class DevopsNotepad(QMainWindow):
         note["screenshot_index"] = index
         stored = screenshots[index]
         path = self.resolve_screenshot_path(stored)
-        pixmap = QPixmap(str(path))
-        if pixmap.isNull():
-            label.clear()
-            label.setText(f"Не удалось открыть:\n{stored}")
-            label.setToolTip(str(path))
+        target = label.size() if label.size().isValid() else QSize(320, 240)
+        width = max(80, target.width() - 10)
+        height = max(80, target.height() - 10)
+        cache_key = (str(path), width, height)
+        if (
+            note.get("image_cache_key") == cache_key
+            and isinstance(note.get("image_cache_pixmap"), QPixmap)
+        ):
+            pixmap = note["image_cache_pixmap"]
         else:
-            target = label.size() if label.size().isValid() else QSize(320, 240)
-            label.setPixmap(
-                pixmap.scaled(
-                    max(80, target.width() - 10),
-                    max(80, target.height() - 10),
-                    Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                )
+            loaded = QPixmap(str(path))
+            if loaded.isNull():
+                label.clear()
+                label.setText(f"Не удалось открыть:\n{stored}")
+                label.setToolTip(str(path))
+                note["image_cache_key"] = None
+                note["image_cache_pixmap"] = None
+                if counter is not None:
+                    counter.setText(f"Скриншот {index + 1}/{len(screenshots)}")
+                pane.setVisible(bool(note.get("show_image")))
+                return
+            pixmap = loaded.scaled(
+                width,
+                height,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
             )
+            note["image_cache_key"] = cache_key
+            note["image_cache_pixmap"] = pixmap
+        note["_updating_image"] = True
+        try:
+            label.setPixmap(pixmap)
             label.setToolTip(str(path))
+        finally:
+            note["_updating_image"] = False
         if counter is not None:
             counter.setText(f"Скриншот {index + 1}/{len(screenshots)}")
         pane.setVisible(bool(note.get("show_image")))
@@ -2655,18 +3317,66 @@ class DevopsNotepad(QMainWindow):
         except ValueError:
             return path.resolve().as_posix()
 
+    def delete_unreferenced_screenshot(self, stored, exclude_note=None):
+        """Удалить файл скриншота, если на него больше никто не ссылается."""
+        if not stored:
+            return
+        for note in self.tabs:
+            if note is exclude_note:
+                continue
+            if stored in note.get("screenshots", []):
+                return
+        path = self.resolve_screenshot_path(stored)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def cleanup_orphan_screenshots(self):
+        """Удалить старые файлы скриншотов, на которые нет ссылок."""
+        try:
+            SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return
+        referenced = {
+            stored
+            for note in self.tabs
+            for stored in note.get("screenshots", [])
+        }
+        referenced_paths = {
+            str(self.resolve_screenshot_path(stored).resolve())
+            for stored in referenced
+        }
+        now = time.time()
+        for path in SCREENSHOTS_DIR.iterdir():
+            if not path.is_file():
+                continue
+            if str(path.resolve()) in referenced_paths:
+                continue
+            try:
+                if now - path.stat().st_mtime < ORPHAN_SCREENSHOT_AGE_SECONDS:
+                    continue
+                path.unlink()
+            except OSError:
+                pass
+
     def add_screenshot_path(self, note, source):
         """Скопировать картинку в папку screenshots и добавить ссылку в заметку."""
         if note is None:
-            return
+            return False
         source = Path(source)
         if not source.exists():
-            return
+            self.status_left.setText(f"Файл не найден: {source}")
+            return False
         ext = source.suffix.lower()
         if ext not in SCREENSHOT_EXTS:
             ext = ".png"
         dest = self.screenshot_dir() / (uuid.uuid4().hex + ext)
-        shutil.copy2(source, dest)
+        try:
+            shutil.copy2(source, dest)
+        except OSError as exc:
+            self.status_left.setText(f"Не удалось добавить скриншот: {exc}")
+            return False
         note.setdefault("screenshots", []).append(
             self.relative_screenshot_path(dest)
         )
@@ -2676,13 +3386,19 @@ class DevopsNotepad(QMainWindow):
         self.update_image_pane(note)
         self.set_show_image(note, True, save=False)
         self.schedule_save()
+        self.status_left.setText(
+            f"Скриншот добавлен: {len(note['screenshots'])} шт."
+        )
+        return True
 
     def add_screenshot_image(self, note, image):
         """Сохранить QImage как PNG в screenshots и добавить ссылку в заметку."""
         if note is None or image is None or image.isNull():
-            return
+            return False
         dest = self.screenshot_dir() / (uuid.uuid4().hex + ".png")
-        image.save(str(dest), "PNG")
+        if not image.save(str(dest), "PNG"):
+            self.status_left.setText("Не удалось сохранить скриншот на диск")
+            return False
         note.setdefault("screenshots", []).append(
             self.relative_screenshot_path(dest)
         )
@@ -2692,6 +3408,10 @@ class DevopsNotepad(QMainWindow):
         self.update_image_pane(note)
         self.set_show_image(note, True, save=False)
         self.schedule_save()
+        self.status_left.setText(
+            f"Скриншот добавлен: {len(note['screenshots'])} шт."
+        )
+        return True
 
     def on_add_screenshot_file(self):
         note = self.current_note()
@@ -2781,7 +3501,7 @@ class DevopsNotepad(QMainWindow):
         prev_action.triggered.connect(lambda: self.on_next_screenshot(-1, note))
         remove_action = menu.addAction("Убрать скриншот")
         remove_action.setEnabled(has_shots)
-        remove_action.triggered.connect(self.on_remove_screenshot)
+        remove_action.triggered.connect(lambda _=False, n=note: self.on_remove_screenshot(n))
         menu.exec(pane.mapToGlobal(position))
 
     def on_paste_screenshot(self):
@@ -2813,13 +3533,15 @@ class DevopsNotepad(QMainWindow):
             return
         self.add_screenshot_image(note, pixmap.toImage())
 
-    def on_remove_screenshot(self):
-        note = self.current_note()
+    def on_remove_screenshot(self, note=None):
+        if note is None:
+            note = self.current_note()
         if note is None or not note.get("screenshots"):
             return
         index = note.get("screenshot_index", 0) % len(note["screenshots"])
         removed = note["screenshots"].pop(index)
-        # Файл не удаляем, чтобы не сломать другие ссылки; убираем только ссылку.
+        # Файл удаляем, только если на него больше нет ссылок в других вкладках.
+        self.delete_unreferenced_screenshot(removed, exclude_note=note)
         note["screenshot_index"] = max(0, index - 1)
         note["dirty"] = True
         self.update_image_pane(note)
@@ -2834,14 +3556,29 @@ class DevopsNotepad(QMainWindow):
             note.get("screenshot_index", 0) + delta
         ) % len(note["screenshots"])
         self.update_image_pane(note)
+        self.schedule_save()
 
     def set_show_image(self, note, visible, save=True):
         if note is None:
             return
-        note["show_image"] = bool(visible)
-        note["image_pane"].setVisible(bool(visible))
+        visible = bool(visible)
+        if not visible and note.get("show_image"):
+            sizes = note["splitter"].sizes()
+            if len(sizes) > 1 and sizes[1] > 20:
+                note["_image_saved_sizes"] = list(sizes)
+        note["show_image"] = visible
+        note["image_pane"].setVisible(visible)
         self.update_image_pane(note)
-        note["splitter"].setSizes([500] * note["splitter"].count())
+        if visible:
+            sizes = note.get("_image_saved_sizes")
+            if (
+                isinstance(sizes, list)
+                and len(sizes) == note["splitter"].count()
+                and sum(sizes) > 0
+            ):
+                note["splitter"].setSizes([max(80, int(size)) for size in sizes])
+            else:
+                note["splitter"].setSizes([500] * note["splitter"].count())
         if save:
             self.schedule_save()
 
@@ -3094,6 +3831,24 @@ class DevopsNotepad(QMainWindow):
                         )
                 event.acceptProposedAction()
                 return True
+            if mime is not None and mime.hasUrls():
+                urls = [url for url in mime.urls() if url.isLocalFile()]
+                if urls:
+                    if event.type() == QEvent.Type.Drop:
+                        note_id = obj.property("note_id")
+                        note = next(
+                            (n for n in self.tabs if n["id"] == note_id), None
+                        )
+                        pane = (
+                            note.get("pane")
+                            if note is not None
+                            else obj.property("pane")
+                        )
+                        if pane not in ("left", "right"):
+                            pane = self.current_pane()
+                        self.on_files_dropped(urls, pane)
+                    event.acceptProposedAction()
+                    return True
         return super().eventFilter(obj, event)
 
     # ------------------------------------------------------- markdown UI
@@ -3222,20 +3977,27 @@ class DevopsNotepad(QMainWindow):
         if note is self.current_note():
             self.status_left.setText("Есть несохранённые изменения…")
             self.update_counts(note)
+            self.update_window_title()
         self.schedule_save()
-        note["detect_timer"].start()
+        if not note.get("language_locked"):
+            note["detect_timer"].start()
         self.schedule_preview(note)
 
     def update_counts(self, note):
         text = note["editor"].toPlainText()
         lines = text.count("\n") + 1
-        self.status_right.setText(f"Строк: {lines}    Символов: {len(text)}")
+        words = len(text.split())
+        self.status_right.setText(
+            f"Строк: {lines}    Слов: {words}    Символов: {len(text)}"
+        )
 
     def schedule_lang_detect(self, note):
+        if note.get("language_locked"):
+            return
         note["detect_timer"].start()
 
     def _delayed_lang_detect(self, note):
-        if note not in self.tabs:
+        if note not in self.tabs or note.get("language_locked"):
             return
         text = note["editor"].toPlainText()
         detected = detect_language(text)
@@ -3243,7 +4005,9 @@ class DevopsNotepad(QMainWindow):
             self.set_language(note, detected)
             note["dirty"] = True
             if note is self.current_note():
-                self.status_left.setText(f"Язык определён: {detected}")
+                self.status_left.setText(
+                    f"Язык определён: {detected} (выбрать вручную — список «Язык»)"
+                )
             self.schedule_save()
 
     def on_language_changed(self, index):
@@ -3254,7 +4018,10 @@ class DevopsNotepad(QMainWindow):
             return
         lang_id = self.lang_combo.itemData(index)
         self.set_language(note, lang_id)
+        note["language_locked"] = True
+        note["detect_timer"].stop()
         note["dirty"] = True
+        self.status_left.setText("Язык выбран вручную — автоопределение отключено")
         self.schedule_save()
 
     def on_detect_language(self):
@@ -3264,6 +4031,8 @@ class DevopsNotepad(QMainWindow):
         detected = detect_language(note["editor"].toPlainText())
         if detected:
             self.set_language(note, detected)
+            note["language_locked"] = True
+            note["detect_timer"].stop()
             note["dirty"] = True
             self.schedule_save()
             self.status_left.setText(f"Язык определён: {detected}")
@@ -3462,22 +4231,17 @@ def run_self_check():
     проверка Qt валидируется иначе (см. проблемы с Windows self-check).
     """
     problems = []
-    module_ok = True
     if not HAS_PYGMENTS:
-        module_ok = False
         problems.append("Pygments")
     elif lexer_for_language("yaml") is None:
-        module_ok = False
         problems.append("лексер YAML")
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    qt_failed = False
     try:
         qt_app = QApplication.instance() or QApplication([])
         qt_app.processEvents()
         qt_app.quit()
     except Exception as exc:
-        qt_failed = True
         problems.append(f"Qt: {exc}")
 
     lines = [
@@ -3515,9 +4279,25 @@ def main():
     app.setOrganizationName(APP_NAME)
     app.setStyle("Fusion")
 
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    lock = QLockFile(str(CONFIG_DIR / "app.lock"))
+    lock.setStaleLockTime(30_000)
+    if not lock.tryLock(100):
+        QMessageBox.information(
+            None,
+            APP_NAME,
+            "Приложение уже запущено.\n\n"
+            "Два окна одновременно перезаписывали бы файл заметок, "
+            "поэтому второй экземпляр не открывается.",
+        )
+        return
+
     window = DevopsNotepad()
     window.show()
-    sys.exit(app.exec())
+    try:
+        sys.exit(app.exec())
+    finally:
+        lock.unlock()
 
 
 if __name__ == "__main__":
