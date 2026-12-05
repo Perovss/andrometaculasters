@@ -332,9 +332,8 @@ deseas conservarlo; la respuesta se guarda en `notes.json` bajo la clave
 interfaz**; la aplicación ofrece reiniciar para que el nuevo idioma se aplique en
 todas partes.
 
-Los catálogos de traducción están en `i18n.py`. Las cadenas de origen en ruso son
-las claves, por lo que una traducción faltante recurre al inglés y luego a la
-cadena original.
+Los catálogos de traducción están en `i18n.py`. Las cadenas de origen en inglés
+son las claves, por lo que una traducción faltante recurre al original en inglés.
 
 ## Apoya el proyecto
 

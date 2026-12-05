@@ -337,8 +337,8 @@ Langue de l'interface** ; l'application propose de redémarrer pour que la
 nouvelle langue soit appliquée partout.
 
 Les catalogues de traduction se trouvent dans `i18n.py`. Les chaînes sources
-russes servent de clés, ainsi une traduction manquante revient à l'anglais, puis
-à la chaîne d'origine.
+anglaises servent de clés, ainsi une traduction manquante revient au texte
+original anglais.
 
 ## Soutenir le projet
 

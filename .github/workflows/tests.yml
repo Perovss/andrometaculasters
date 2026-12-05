@@ -27,7 +27,7 @@ jobs:
             requirements.txt
             requirements-dev.txt
 
-      # Qt в offscreen-режиме всё равно загружает системные библиотеки.
+      # Qt in offscreen mode still loads system libraries.
       - name: Install Qt runtime libraries
         run: |
           sudo apt-get update

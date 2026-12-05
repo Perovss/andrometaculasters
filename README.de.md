@@ -338,9 +338,9 @@ gespeichert. Die Sprache lässt sich jederzeit unter **Anzeigen →
 Oberflächensprache** ändern; die App bietet einen Neustart an, damit die neue
 Sprache überall angewendet wird.
 
-Die Übersetzungskataloge liegen in `i18n.py`. Russische Ausgangszeichenketten
-sind die Schlüssel, sodass eine fehlende Übersetzung auf Englisch und dann auf
-die ursprüngliche Zeichenkette zurückfällt.
+Die Übersetzungskataloge liegen in `i18n.py`. Englische Ausgangszeichenketten
+sind die Schlüssel, sodass eine fehlende Übersetzung auf den englischen
+Originaltext zurückfällt.
 
 ## Das Projekt unterstützen
 

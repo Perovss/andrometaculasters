@@ -307,8 +307,8 @@ saved in `notes.json` under the `language` key. You can change the language at
 any time in **View → Interface language**; the app offers to restart so the new
 language is applied everywhere.
 
-Translation catalogs live in `i18n.py`. Russian source strings are the keys, so
-a missing translation falls back to English, and then to the original string.
+Translation catalogs live in `i18n.py`. English source strings are the keys, so
+a missing translation falls back to the original English string.
 
 ## Support the project
 

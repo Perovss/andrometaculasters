@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Сборка бинарников Bufferly для Linux и macOS через PyInstaller.
+# Build Bufferly binaries for Linux and macOS with PyInstaller.
 #
-# Создаёт dist/:
-#   * <Name>-<version>-<os>-<arch>-onedir.tar.gz|zip  — папка с приложением;
-#   * <Name>-<version>-<os>-<arch>-onefile.tar.gz|zip — один файл.
-#   На macOS оба варианта упакованы как .app.
+# Creates dist/:
+#   * <Name>-<version>-<os>-<arch>-onedir.tar.gz|zip  — application folder;
+#   * <Name>-<version>-<os>-<arch>-onefile.tar.gz|zip — single file.
+#   On macOS both variants are packaged as .app.
 #
-# Ключи/переменные:
-#   PYTHON=python3.12   интерпретатор для сборки (по умолчанию python3)
-#   SKIP_VENV=1         не создавать .build-venv, использовать текущий Python
-#   --help              показать эту справку
+# Options/variables:
+#   PYTHON=python3.12   interpreter for the build (python3 by default)
+#   SKIP_VENV=1         do not create .build-venv, use the current Python
+#   --help              show this help
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -18,7 +18,7 @@ ROOT="$(pwd)"
 NAME="Bufferly"
 VERSION="$(sed -n 's/^APP_VERSION = "\(.*\)"$/\1/p' devops-notepad.py | head -n 1)"
 if [[ -z "$VERSION" ]]; then
-    echo "Не удалось определить версию из devops-notepad.py" >&2
+    echo "Could not determine the version from devops-notepad.py" >&2
     exit 1
 fi
 
@@ -37,19 +37,19 @@ usage() {
 for arg in "$@"; do
     case "$arg" in
         --help|-h) usage; exit 0 ;;
-        *) echo "Неизвестный ключ: $arg" >&2; usage; exit 2 ;;
+        *) echo "Unknown option: $arg" >&2; usage; exit 2 ;;
     esac
 done
 
 if ! command -v "$PYTHON" >/dev/null 2>&1; then
-    echo "Не найден $PYTHON. Установите Python 3.9+." >&2
+    echo "$PYTHON not found. Install Python 3.9+." >&2
     exit 1
 fi
 
-# --- системные библиотеки Qt ------------------------------------------------
-# Без них PyInstaller не может разрешить зависимости Qt и молча собирает
-# бинарник, который падает на `--check` с ImportError (например,
-# libglib-2.0.so.0). Проверяем заранее и подсказываем, что установить.
+# --- Qt system libraries ----------------------------------------------------
+# Without them PyInstaller cannot resolve Qt dependencies and silently builds
+# a binary that fails `--check` with ImportError (for example,
+# libglib-2.0.so.0). Check in advance and suggest what to install.
 if [[ "$OS" == "Linux" ]] && command -v ldconfig >/dev/null 2>&1; then
     LDCONFIG_CACHE="$(ldconfig -p 2>/dev/null || true)"
     MISSING_LIBS=()
@@ -59,32 +59,32 @@ if [[ "$OS" == "Linux" ]] && command -v ldconfig >/dev/null 2>&1; then
         fi
     done
     if (( ${#MISSING_LIBS[@]} > 0 )); then
-        echo "Не хватает системных библиотек: ${MISSING_LIBS[*]}" >&2
-        echo "Установите их, например: sudo apt-get install -y libglib2.0-0" >&2
+        echo "Missing system libraries: ${MISSING_LIBS[*]}" >&2
+        echo "Install them, for example: sudo apt-get install -y libglib2.0-0" >&2
         exit 1
     fi
 fi
 
-# --- зависимости ------------------------------------------------------------
+# --- dependencies -----------------------------------------------------------
 VENV_DIR=".build-venv"
 if [[ "${SKIP_VENV:-0}" == "1" ]]; then
     PYBIN="$PYTHON"
 else
     if [[ ! -x "$VENV_DIR/bin/python" ]]; then
-        echo "Создаю окружение сборки: $VENV_DIR"
+        echo "Creating build environment: $VENV_DIR"
         "$PYTHON" -m venv "$VENV_DIR"
     fi
     PYBIN="$VENV_DIR/bin/python"
     "$PYBIN" -m pip install --quiet --upgrade pip
-    echo "Устанавливаю зависимости сборки…"
+    echo "Installing build dependencies…"
     "$PYBIN" -m pip install --quiet -r requirements.txt "pyinstaller>=6.10"
 fi
 
-# --- иконка -----------------------------------------------------------------
+# --- icon -------------------------------------------------------------------
 ICON="$ROOT/assets/icon.png"
 if [[ "$OS" == "Darwin" ]]; then
     if [[ ! -f "$ROOT/assets/icon.icns" ]]; then
-        echo "Генерирую assets/icon.icns…"
+        echo "Generating assets/icon.icns…"
         ICONSET="$ROOT/build/icon.iconset"
         rm -rf "$ICONSET"
         mkdir -p "$ICONSET"
@@ -114,7 +114,7 @@ if [[ -f "$ROOT/assets/icon.png" ]]; then
     COMMON+=(--add-data "$ROOT/assets/icon.png:assets")
 fi
 
-# На некоторых системах хук PyInstaller не находит плагины Qt сам.
+# On some systems the PyInstaller hook does not find the Qt plugins by itself.
 QT_PLUGINS="$("$PYBIN" -c 'from PySide6.QtCore import QLibraryInfo; print(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))' 2>/dev/null || true)"
 if [[ -n "$QT_PLUGINS" && -d "$QT_PLUGINS" ]]; then
     COMMON+=(--add-data "$QT_PLUGINS:PySide6/Qt/plugins")
@@ -135,7 +135,7 @@ build_variant() {
         args+=(--onefile)
     fi
     args+=("$ROOT/devops-notepad.py")
-    echo "Сборка ($variant)…"
+    echo "Building ($variant)…"
     "$PYBIN" -m PyInstaller "${args[@]}"
 }
 
@@ -150,10 +150,10 @@ check_variant() {
         binary="dist/$variant/$NAME/$NAME"
     fi
     if [[ -z "$binary" ]]; then
-        echo "Не найден бинарник для проверки ($variant)" >&2
+        echo "Binary not found for checking ($variant)" >&2
         return 1
     fi
-    echo "Проверка ($variant): $binary --check"
+    echo "Checking ($variant): $binary --check"
     "$binary" --check
 }
 
@@ -163,7 +163,7 @@ build_variant onefile
 check_variant onedir
 check_variant onefile
 
-# --- упаковка ---------------------------------------------------------------
+# --- packaging --------------------------------------------------------------
 if [[ "$OS" == "Darwin" ]]; then
     for variant in onedir onefile; do
         if [[ -d "dist/$variant/$NAME.app" ]]; then
@@ -184,5 +184,5 @@ else
 fi
 
 echo
-echo "Готово. Файлы в dist/:"
+echo "Done. Files in dist/:"
 ls -lh dist

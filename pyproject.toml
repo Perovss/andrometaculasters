@@ -3,8 +3,8 @@ target-version = "py39"
 line-length = 100
 
 [tool.ruff.lint]
-# Строгие правила стиля включаем постепенно; сейчас важны ошибки,
-# неиспользуемые имена и порядок импортов, чтобы CI ловил реальные баги.
+# Strict style rules are enabled gradually; for now errors,
+# unused names and import order matter, so CI catches real bugs.
 select = ["E9", "F", "I"]
 
 [tool.pytest.ini_options]

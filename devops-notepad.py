@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Bufferly — кроссплатформенный блокнот с вкладками для DevOps.
+"""Bufferly — a cross-platform tabbed notepad for DevOps.
 
-Работает на Linux, Windows и macOS (Python 3 + PySide6).
-Данные хранятся в notes.json в системном каталоге конфигурации
-(~/.config/bufferly, %APPDATA%\\bufferly или
-~/Library/Application Support/bufferly) и сохраняются
-автоматически через короткий таймер (и при закрытии окна).
-Каталог andrometaculasters мигрируется в bufferly при первом запуске.
+Runs on Linux, Windows and macOS (Python 3 + PySide6).
+Data is stored in notes.json in the system configuration directory
+(~/.config/bufferly, %APPDATA%\bufferly or
+~/Library/Application Support/bufferly) and saved
+automatically on a short timer (and when the window closes).
+The andrometaculasters directory is migrated to bufferly on first launch.
 """
 
 import html
@@ -103,11 +103,11 @@ from i18n import (
 )
 
 APP_NAME = "Bufferly"
-# Имя каталога данных. Старое имя сохранено для миграции без потери заметок.
+# Data directory name. The old name is kept for migration without losing notes.
 APP_DIR_NAME = "bufferly"
 LEGACY_APP_DIR_NAMES = ("andrometaculasters",)
 APP_VERSION = "2.2.20"
-# Куда ведёт пункт «Поддержать проект». Подробности и реквизиты — в DONATE.md.
+# Where the "Support the project" item leads. Details and payment info are in DONATE.md.
 DONATION_URL = (
     "https://github.com/Perovss/andrometaculasters/blob/main/DONATE.md"
 )
@@ -115,22 +115,22 @@ PROJECT_URL = "https://github.com/Perovss/andrometaculasters"
 AUTOSAVE_DELAY_MS = 700
 DETECT_DELAY_MS = 1500
 PREVIEW_DELAY_MS = 300
-# Задержка закрытия по «×»: за это время успевает прийти двойной клик.
+# Delay for closing via «×»: a double click has time to arrive.
 TAB_CLOSE_MARGIN_MS = 150
-# MIME-тип для перетаскивания вкладки между панелями.
+# MIME type for dragging a tab between panes.
 TAB_MIME = "application/x-bufferly-tab"
 MIN_OPACITY = 30
 MIN_FONT_SIZE = 9
 MAX_FONT_SIZE = 32
 DEFAULT_FONT_SIZE = 12
-# Осиротевшие скриншоты младше этого срока не трогаем: вдруг их ещё
-# добавляют в заметку или пользователь закрыл вкладку случайно.
+# Do not touch orphaned screenshots younger than this: maybe they are still
+# being added to a note, or the user closed the tab by accident.
 ORPHAN_SCREENSHOT_AGE_SECONDS = 7 * 24 * 60 * 60
 MAX_IMPORT_BYTES = 20 * 1024 * 1024
-# Сколько закрытых вкладок можно вернуть через Ctrl+Shift+T.
+# How many closed tabs can be restored via Ctrl+Shift+T.
 CLOSED_TAB_HISTORY = 20
 
-# Необязательные зависимости: без них приложение продолжает работать.
+# Optional dependencies: the app keeps working without them.
 try:
     import markdown
     HAS_MARKDOWN = True
@@ -151,9 +151,9 @@ except ImportError:
 
 MARKDOWN_EXTENSIONS = ["extra", "sane_lists", "nl2br"]
 
-# (пункт меню, id языка; None = обычный текст)
+# (menu item, language id; None = plain text)
 LANGUAGE_VARIANTS = [
-    ("Текст", None),
+    ('Text', None),
     ("YAML", "yaml"),
     ("JSON", "json"),
     ("Shell", "sh"),
@@ -175,7 +175,7 @@ LANGUAGE_VARIANTS = [
 ]
 LANG_IDS = [lang_id for _, lang_id in LANGUAGE_VARIANTS]
 
-# Язык по расширению/имени файла — для импорта и drag&drop.
+# Language by file extension/name — for imports and drag&drop.
 LANGUAGE_BY_SUFFIX = {
     ".yaml": "yaml",
     ".yml": "yaml",
@@ -215,27 +215,27 @@ LANGUAGE_BY_FILENAME = {
     "nginx.conf": "nginx",
 }
 TEXT_FILE_FILTER = (
-    "Текст и изображения (*.txt *.md *.markdown *.yaml *.yml *.json *.sh *.bash "
-    "*.zsh *.py *.xml *.sql *.toml *.ini *.cfg *.conf *.tf *.tfvars *.hcl "
-    "*.ps1 *.psm1 *.js *.mjs *.cjs *.ts *.tsx *.go *.cs *.mk *.log "
-    "*.png *.jpg *.jpeg *.bmp *.gif *.webp);;Все файлы (*)"
+    'Text and images (*.txt *.md *.markdown *.yaml *.yml *.json *.sh *.bash *.zsh '
+    '*.py *.xml *.sql *.toml *.ini *.cfg *.conf *.tf *.tfvars *.hcl *.ps1 *.psm1 '
+    '*.js *.mjs *.cjs *.ts *.tsx *.go *.cs *.mk *.log '
+    '*.png *.jpg *.jpeg *.bmp *.gif *.webp);;All files (*)'
 )
 
 TAB_COLORS = [
-    "#4a90e2",  # синий
-    "#50c878",  # зелёный
-    "#f5a623",  # оранжевый
-    "#bd10e0",  # фиолетовый
-    "#d0021b",  # красный
-    "#00bcd4",  # голубой
-    "#ffd60a",  # жёлтый
-    "#9b59b6",  # пурпурный
-    "#2ecc71",  # изумрудный
-    "#e67e22",  # морковный
+    "#4a90e2",  # blue
+    "#50c878",  # green
+    "#f5a623",  # orange
+    "#bd10e0",  # purple
+    "#d0021b",  # red
+    "#00bcd4",  # cyan
+    "#ffd60a",  # yellow
+    "#9b59b6",  # magenta
+    "#2ecc71",  # emerald
+    "#e67e22",  # carrot
 ]
 
 
-# --------------------------------------------------------------------- пути
+# --------------------------------------------------------------------- paths
 
 
 def _config_base():
@@ -251,7 +251,7 @@ def _config_base():
 
 
 def config_dir():
-    """Каталог конфигурации; старый каталог переименовывается при первом запуске."""
+    """Configuration directory; the old directory is renamed on first launch."""
     base = _config_base()
     target = base / APP_DIR_NAME
     if target.exists():
@@ -260,7 +260,7 @@ def config_dir():
         legacy = base / legacy_name
         if not legacy.exists():
             continue
-        # Не трогаем данные, пока работает старый экземпляр приложения.
+        # Do not touch the data while an old instance is running.
         probe = QLockFile(str(legacy / "app.lock"))
         probe.setStaleLockTime(30_000)
         if not probe.tryLock(0):
@@ -270,7 +270,7 @@ def config_dir():
             legacy.rename(target)
             return target
         except OSError:
-            # Нет прав или каталог занят — продолжаем работать со старым.
+            # No permissions or the directory is busy — keep using the old one.
             return legacy
     return target
 
@@ -282,7 +282,7 @@ SCREENSHOT_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}
 
 
 def language_for_path(path):
-    """Подобрать язык подсветки по имени и расширению файла."""
+    """Pick the highlighting language by file name and extension."""
     name = Path(path).name.lower()
     if name in LANGUAGE_BY_FILENAME:
         return LANGUAGE_BY_FILENAME[name]
@@ -290,18 +290,18 @@ def language_for_path(path):
 
 
 def resource_path(relative):
-    """Путь к файлу ресурса и в исходниках, и внутри собранного бинарника."""
+    """Path to a resource file both in the sources and inside the built binary."""
     base = getattr(sys, "_MEIPASS", None)
     if base is None:
         base = os.path.dirname(os.path.abspath(__file__))
     return Path(base) / relative
 
 
-# ------------------------------------------------------------------- темы
+# ------------------------------------------------------------------- themes
 
 
 def system_prefers_dark():
-    """Определить системную тёмную тему на Linux, Windows и macOS."""
+    """Detect the system dark theme on Linux, Windows and macOS."""
     if sys.platform.startswith("win"):
         try:
             import winreg
@@ -329,7 +329,7 @@ def system_prefers_dark():
         except Exception:
             return False
 
-    # Linux / BSD: GNOME, а затем общий gtk-theme.
+    # Linux / BSD: GNOME, then the generic gtk-theme.
     try:
         import subprocess
 
@@ -346,7 +346,7 @@ def system_prefers_dark():
 
 
 def editor_palette(dark):
-    """Цвета интерфейса и редактора под выбранную тему."""
+    """Interface and editor colours for the selected theme."""
     if dark:
         return {
             "window": "#1e1e1e",
@@ -373,7 +373,7 @@ def editor_palette(dark):
 
 
 def markdown_palette(dark):
-    """Цвета HTML-предпросмотра Markdown."""
+    """Colours for the Markdown HTML preview."""
     if dark:
         return {
             "bg": "#262626",
@@ -398,7 +398,7 @@ def markdown_palette(dark):
 
 
 def css_color(color, alpha=1.0):
-    """Цвет для таблиц стилей: hex → rgba() при полупрозрачном фоне."""
+    """Colour for stylesheets: hex → rgba() when the background is translucent."""
     if alpha >= 0.999:
         return color
     qcolor = QColor(color)
@@ -411,7 +411,7 @@ def css_color(color, alpha=1.0):
 
 
 def qcolor_with_alpha(color, alpha=1.0):
-    """QColor с заданной прозрачностью для ручной отрисовки."""
+    """QColor with the given opacity for manual drawing."""
     qcolor = QColor(color)
     if qcolor.isValid():
         qcolor.setAlphaF(max(0.0, min(1.0, alpha)))
@@ -419,11 +419,11 @@ def qcolor_with_alpha(color, alpha=1.0):
 
 
 def app_stylesheet(p, alpha=1.0):
-    """Общий стиль окна и виджетов под текущую тему.
+    """Common style for the window and widgets under the current theme.
 
-    При alpha < 1 фон рисует только само окно (rgba), а внутренние
-    поверхности прозрачны. Так фон просвечивает, но текст остаётся
-    полностью непрозрачным.
+    At alpha < 1 only the window itself paints the background (rgba), while inner
+    surfaces are transparent. The background shows through, but the text stays
+    fully opaque.
     """
     if alpha >= 0.999:
         return f"""
@@ -485,8 +485,8 @@ def app_stylesheet(p, alpha=1.0):
     }}
     """
 
-    # Полупрозрачный вариант: окно заливает фон с альфой в paintEvent,
-    # контейнеры прозрачны, а прокручиваемые области получают подложку rgba.
+    # Translucent variant: the window fills the background with alpha in paintEvent,
+    # containers are transparent, and scroll areas get a backing colour.
     base = css_color(p["base"], alpha)
     header = css_color(p["header"], alpha)
     border = css_color(p["border"], alpha)
@@ -551,7 +551,7 @@ def app_stylesheet(p, alpha=1.0):
 
 
 def preview_stylesheet(palette, alpha=1.0):
-    """Стиль Markdown-предпросмотра: полупрозрачная подложка при alpha < 1."""
+    """Markdown preview style: a translucent backdrop at alpha < 1."""
     background = css_color(palette["base"], alpha)
     return (
         "QTextBrowser {"
@@ -563,14 +563,14 @@ def preview_stylesheet(palette, alpha=1.0):
 
 
 def contrast_color(color):
-    """Чёрный или белый текст поверх выбранного цвета вкладки."""
+    """Black or white text on top of the selected tab colour."""
     r, g, b = color.red(), color.green(), color.blue()
     luminance = 0.299 * r + 0.587 * g + 0.114 * b
     return QColor("#111111") if luminance > 150 else QColor("#ffffff")
 
 
 def build_palette(dark):
-    """Палитра приложения, чтобы системные элементы тоже были под тему."""
+    """Application palette so system widgets match the theme too."""
     colors = editor_palette(dark)
     palette = QPalette()
     palette.setColor(QPalette.ColorRole.Window, QColor(colors["window"]))
@@ -602,10 +602,10 @@ def build_palette(dark):
 
 
 def render_markdown_html(text, palette, dark, alpha=1.0):
-    """Собрать самодостаточный HTML-документ из Markdown.
+    """Build a self-contained HTML document from Markdown.
 
-    При alpha < 1 фон документа прозрачный, а плашки кода/таблиц
-    полупрозрачные — текст при этом остаётся непрозрачным.
+    At alpha < 1 the document background is transparent and code/table blocks
+    are translucent; the text stays opaque.
     """
     source = text or ""
     body_bg = "transparent" if alpha < 0.999 else palette["bg"]
@@ -618,13 +618,13 @@ def render_markdown_html(text, palette, dark, alpha=1.0):
                 extensions=MARKDOWN_EXTENSIONS,
                 output_format="html5",
             )
-        except Exception as exc:  # кривой Markdown не должен ломать предпросмотр
+        except Exception as exc:  # broken Markdown must not break the preview
             body = f"<pre>{html.escape(source)}</pre>"
-            print(trf("Ошибка разбора Markdown: {error}", error=exc), file=sys.stderr)
+            print(trf('Markdown parse error: {error}', error=exc), file=sys.stderr)
     else:
         body = f"<pre>{html.escape(source)}</pre>"
 
-    # QTextBrowser понимает атрибуты таблицы лучше, чем CSS border-collapse.
+    # QTextBrowser understands table attributes better than CSS border-collapse.
     body = re.sub(r"<table>", '<table border="1" cellspacing="0" cellpadding="5">', body)
     body = re.sub(r"<li>\s*\[ \]\s*", "<li>☐ ", body)
     body = re.sub(r"<li>\s*\[[xX]\]\s*", "<li>☑ ", body)
@@ -632,7 +632,7 @@ def render_markdown_html(text, palette, dark, alpha=1.0):
     if not body.strip():
         body = (
             f'<p style="color:{palette["muted"]}; font-style:italic;">'
-            f'{tr("Пустой документ")}</p>'
+            f'{tr("Empty document")}</p>'
         )
 
     return f"""<!DOCTYPE html>
@@ -689,11 +689,11 @@ img {{ max-width: 100%; }}
 </html>"""
 
 
-# ------------------------------------------------------ подсветка синтаксиса
+# ------------------------------------------------------ syntax highlighting
 
 
 def build_token_formats(style_name):
-    """Форматы QTextCharFormat для всех стандартных токенов Pygments."""
+    """QTextCharFormat objects for all standard Pygments tokens."""
     if not HAS_PYGMENTS:
         return {}
     try:
@@ -718,7 +718,7 @@ def build_token_formats(style_name):
 
 
 def lexer_for_language(lang_id):
-    """Pygments-лексер для идентификатора языка вкладки."""
+    """Pygments lexer for a tab's language identifier."""
     if not HAS_PYGMENTS or not lang_id:
         return None
     aliases = {
@@ -733,7 +733,7 @@ def lexer_for_language(lang_id):
 
 
 class PygmentsHighlighter(QSyntaxHighlighter):
-    """Подсветка синтаксиса через Pygments — кроссплатформенно."""
+    """Cross-platform syntax highlighting via Pygments."""
 
     def __init__(self, document):
         super().__init__(document)
@@ -780,7 +780,7 @@ class PygmentsHighlighter(QSyntaxHighlighter):
                 self.setFormat(index, length, fmt)
 
 
-# ------------------------------------------------------------ редактор
+# ------------------------------------------------------------ editor
 
 
 class LineNumberArea(QWidget):
@@ -796,7 +796,7 @@ class LineNumberArea(QWidget):
 
 
 class ScreenshotLabel(QLabel):
-    """QLabel, который сообщает окну о своём изменении размера."""
+    """QLabel that notifies the window when its size changes."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -810,7 +810,7 @@ class ScreenshotLabel(QLabel):
 
 
 class CodeEditor(QPlainTextEdit):
-    """Редактор с номерами строк и текущей строкой под тему."""
+    """Editor with line numbers and the current line themed."""
 
     def __init__(self, font, colors, parent=None):
         super().__init__(parent)
@@ -821,7 +821,7 @@ class CodeEditor(QPlainTextEdit):
         self._search_selections = []
         self.line_number_area = LineNumberArea(self)
         self.setFont(font)
-        # По умолчанию длинные строки переносятся (иначе текст уезжает вправо).
+        # Long lines wrap by default (otherwise the text drifts to the right).
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.setCursorWidth(2)
         self.setTabChangesFocus(False)
@@ -836,12 +836,12 @@ class CodeEditor(QPlainTextEdit):
         self.highlight_current_line()
 
     def insertFromMimeData(self, source):
-        """Ctrl+V: текст важнее картинки.
+        """Ctrl+V: text takes priority over an image.
 
-        Многие программы (Excel, Word, браузеры) кладут в буфер и текст,
-        и изображение. Раньше приложение всегда сохраняло картинку, и
-        вставить текст было невозможно. Картинку можно вставить явно
-        через «Скриншоты → Вставить из буфера» (Ctrl+Shift+V).
+        Many applications (Excel, Word, browsers) put both text and an image
+        on the clipboard. The app used to always save the image, making it
+        impossible to paste text. An image can be pasted explicitly via
+        «Screenshots → Paste from clipboard» (Ctrl+Shift+V).
         """
         if source.hasText() and source.text():
             super().insertFromMimeData(source)
@@ -856,7 +856,7 @@ class CodeEditor(QPlainTextEdit):
         super().insertFromMimeData(source)
 
     def wheelEvent(self, event):
-        """Ctrl+колесо меняет размер шрифта, обычное колесо — прокрутка."""
+        """Ctrl+wheel changes the font size, a normal wheel scrolls."""
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             if self.zoom_handler is not None:
                 steps = event.angleDelta().y() // 120
@@ -866,7 +866,7 @@ class CodeEditor(QPlainTextEdit):
         super().wheelEvent(event)
 
     def set_search_selections(self, ranges):
-        """Подсветить совпадения поиска: (начало, конец, текущее)."""
+        """Highlight search matches: (start, end, current)."""
         selections = []
         for start, end, current in ranges:
             selection = QTextEdit.ExtraSelection()
@@ -903,7 +903,7 @@ class CodeEditor(QPlainTextEdit):
             background = f"background-color: {colors['base']};"
             gutter = f"background-color: {colors['base']};"
         else:
-            # Полупрозрачная подложка: фон просвечивает, текст непрозрачен.
+            # Translucent backdrop: the background shows through, the text stays opaque.
             background = f"background-color: {css_color(colors['base'], alpha)};"
             gutter = f"background-color: {css_color(colors['base'], alpha)};"
         self.setStyleSheet(
@@ -999,11 +999,11 @@ class CodeEditor(QPlainTextEdit):
             block_number += 1
 
 
-# ------------------------------------------------------------ вкладки
+# ------------------------------------------------------------ tabs
 
 
 class ColorTabBar(QTabBar):
-    """Полоса вкладок, которая сама рисует цветной фон каждой вкладки."""
+    """Tab bar that paints each tab's coloured background itself."""
 
     tab_middle_clicked = Signal(int)
 
@@ -1025,7 +1025,7 @@ class ColorTabBar(QTabBar):
         self.setAcceptDrops(True)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
 
-    # Отступ крестика от правого края вкладки.
+    # Margin of the cross from the right edge of the tab.
     CLOSE_RIGHT_MARGIN = 3
 
     def set_colors(self, colors, note_ids=None):
@@ -1035,11 +1035,11 @@ class ColorTabBar(QTabBar):
         self.update()
 
     def align_close_buttons(self):
-        """Прижать крестики закрытия к правому краю вкладок.
+        """Snap close buttons to the right edge of the tabs.
 
-        QTabBar по умолчанию оставляет справа довольно широкий отступ.
-        Двигаем невидимую кнопку закрытия к краю — тогда и нарисованный
-        крестик, и область клика оказываются правее.
+        By default QTabBar leaves a fairly wide margin on the right.
+        Move the invisible close button to the edge — then both the painted
+        cross and the click area end up further right.
         """
         if not self.tabsClosable():
             return
@@ -1061,7 +1061,7 @@ class ColorTabBar(QTabBar):
                 button.setGeometry(target)
 
     def close_rect(self, index):
-        """Область крестика закрытия — там же, где невидимая кнопка QTabBar."""
+        """Close cross area — the same place as QTabBar's invisible button."""
         button = self.tabButton(index, QTabBar.ButtonPosition.RightSide)
         if button is not None and button.isVisible():
             rect = button.geometry()
@@ -1234,11 +1234,11 @@ class ColorTabBar(QTabBar):
 
 
 class TabCloseButtonFilter(QObject):
-    """Двойной клик по «×» переименовывает вкладку, а не закрывает её.
+    """Double-clicking «×» renames a tab instead of closing it.
 
-    Одиночный клик по кнопке закрытия QTabBar обрабатывает сам и отправляет
-    tabCloseRequested; окно закрывает вкладку с небольшой задержкой, чтобы
-    успеть отменить закрытие, если пришёл двойной клик.
+    A single click on QTabBar's close button is handled by Qt, which emits
+    tabCloseRequested; the window closes the tab with a short delay so that
+    the close can be cancelled if a double click arrives.
     """
 
     def __init__(self, window, note, parent=None):
@@ -1253,7 +1253,7 @@ class TabCloseButtonFilter(QObject):
         return False
 
 
-# ------------------------------------------------------------ приложение
+# ------------------------------------------------------------ application
 
 
 class DevopsNotepad(QMainWindow):
@@ -1272,7 +1272,7 @@ class DevopsNotepad(QMainWindow):
         self.opacity_value = 100
         self.split_view = False
         self._restore_split_visible = False
-        # Какие буферы были в правой панели перед её скрытием.
+        # Which buffers were in the right pane before it was hidden.
         self._split_hidden_ids = []
         self._split_hidden_active_id = None
         self._search_results = []
@@ -1291,9 +1291,9 @@ class DevopsNotepad(QMainWindow):
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(self._make_icon())
 
-        # Полупрозрачный фон без «выцветания» текста: фон получает альфу,
-        # а текст остаётся непрозрачным. На Windows Qt требует frameless для
-        # WA_TranslucentBackground, поэтому там фон просто приглушается.
+        # Translucent background without text "fading": the background gets alpha,
+        # while the text stays opaque. On Windows Qt requires frameless for
+        # WA_TranslucentBackground, so there the background is simply dimmed.
         self._translucent_background = not sys.platform.startswith("win")
         if self._translucent_background:
             self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -1308,7 +1308,7 @@ class DevopsNotepad(QMainWindow):
         self.search_timer.setInterval(120)
         self.search_timer.timeout.connect(self.run_search)
 
-        # Закрытие по «×» откладывается, чтобы двойной клик успел его отменить.
+        # Closing via «×» is delayed so a double click can cancel it.
         self._pending_close_note = None
         self._suppress_close_until = 0.0
         self.tab_close_timer = QTimer(self)
@@ -1342,7 +1342,7 @@ class DevopsNotepad(QMainWindow):
         if tabs_state and not any(
             (tab.get("pane") or "left") == "left" for tab in tabs_state
         ):
-            # Левая панель не должна оставаться пустой после перезапуска.
+            # The left pane must not stay empty after a restart.
             tabs_state[0]["pane"] = "left"
         for tab_data in tabs_state:
             note_id = tab_data.get("id")
@@ -1353,7 +1353,7 @@ class DevopsNotepad(QMainWindow):
             ):
                 note_id = None
             self.add_tab(
-                title=tab_data.get("title") or tr("Буфер"),
+                title=tab_data.get("title") or tr('Buffer'),
                 content=tab_data.get("content", ""),
                 language=tab_data.get("language", "yaml"),
                 color=tab_data.get("color"),
@@ -1370,7 +1370,7 @@ class DevopsNotepad(QMainWindow):
                 splitter_sizes=tab_data.get("splitter_sizes"),
             )
         if not self.tabs:
-            self.add_tab(title=tr("Буфер 1"), content="", language="", select=False)
+            self.add_tab(title=tr('Buffer 1'), content="", language="", select=False)
 
         self.refresh_tab_colors()
         page = self._clamp(int(state.get("active", 0)), 0, len(self.tabs) - 1)
@@ -1400,7 +1400,7 @@ class DevopsNotepad(QMainWindow):
             hidden_active if isinstance(hidden_active, str) else None
         )
         if self.pane_widget("right").count() > 0:
-            # Правая панель видима — скрытых буферов быть не может.
+            # The right pane is visible — there can be no hidden buffers.
             self._split_hidden_ids = []
             self._split_hidden_active_id = None
         if not self._split_hidden_ids:
@@ -1416,11 +1416,11 @@ class DevopsNotepad(QMainWindow):
         self._sync_reopen_action()
         if self._load_warning:
             QTimer.singleShot(0, self.show_load_warning)
-        # Уборка старых осиротевших картинок — не на старте, чтобы не
-        # задерживать появление окна.
+        # Clean up old orphaned images — not at startup, so as not to
+        # delay the window appearing.
         QTimer.singleShot(3000, self.cleanup_orphan_screenshots)
 
-    # ------------------------------------------------------------- данные
+    # ------------------------------------------------------------- data
 
     def load_state(self):
         default = {
@@ -1446,12 +1446,12 @@ class DevopsNotepad(QMainWindow):
             with DATA_FILE.open("r", encoding="utf-8") as handle:
                 loaded = json.load(handle)
             if not isinstance(loaded, dict):
-                raise ValueError(tr("корень JSON не словарь"))
+                raise ValueError(tr('JSON root is not an object'))
             default.update(loaded)
             if not isinstance(default["tabs"], list):
                 default["tabs"] = []
             default["tabs"] = [t for t in default["tabs"] if isinstance(t, dict)]
-        except Exception as exc:  # битый конфиг не должен мешать запуску
+        except Exception as exc:  # a broken config must not prevent startup
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
             backup = DATA_FILE.with_name(
                 f"{DATA_FILE.stem}.corrupt-{stamp}{DATA_FILE.suffix}"
@@ -1463,27 +1463,26 @@ class DevopsNotepad(QMainWindow):
                 backup = None
             self._load_warning = (
                 trf(
-                    "Не удалось прочитать {path}:\n{error}\n\n",
+                    'Failed to read {path}:\n{error}\n\n',
                     path=DATA_FILE,
                     error=exc,
                 )
                 + (
-                    trf("Повреждённый файл сохранён как:\n{path}", path=backup)
+                    trf('Corrupted file saved as:\n{path}', path=backup)
                     if backup is not None
-                    else tr("Резервную копию создать не удалось.")
+                    else tr('Failed to create a backup.')
                 )
             )
             print(
                 trf(
-                    "Не удалось прочитать {path}: {error}. "
-                    "Старый файл сохранён как {backup}",
+                    'Failed to read {path}: {error}. The old file was saved as {backup}',
                     path=DATA_FILE,
                     error=exc,
                     backup=backup,
                 ),
                 file=sys.stderr,
             )
-            # Не копим повреждённые копии бесконечно.
+            # Do not accumulate corrupted copies indefinitely.
             try:
                 old_backups = sorted(
                     DATA_FILE.parent.glob(f"{DATA_FILE.stem}.corrupt-*")
@@ -1499,11 +1498,11 @@ class DevopsNotepad(QMainWindow):
             return
         message = self._load_warning
         self._load_warning = None
-        self.status_left.setText(tr("Файл заметок был повреждён — создана резервная копия"))
-        QMessageBox.warning(self, tr("Повреждённый файл заметок"), message)
+        self.status_left.setText(tr('The notes file was corrupted — a backup has been created'))
+        QMessageBox.warning(self, tr('Corrupted notes file'), message)
 
     def save_state(self):
-        """Атомарная запись; файл с возможными токенами доступен только владельцу."""
+        """Atomic write; the file, which may contain tokens, is owner-only."""
         try:
             CONFIG_DIR.mkdir(parents=True, exist_ok=True)
             ordered = []
@@ -1535,9 +1534,9 @@ class DevopsNotepad(QMainWindow):
                         "language_locked": bool(note.get("language_locked")),
                     }
                 else:
-                    # Содержимое не менялось — не сериализуем весь текст заново.
+                    # Content has not changed — do not serialise the whole text again.
                     tab = dict(cached)
-                # Эти поля меняются без правки текста, поэтому берём их живьём.
+                # These fields change without editing the text, so read them live.
                 tab.update(
                     {
                         "screenshot_index": int(note.get("screenshot_index", 0)),
@@ -1597,7 +1596,7 @@ class DevopsNotepad(QMainWindow):
                 try:
                     os.chmod(tmp_path, 0o600)
                 except OSError:
-                    pass  # Windows не поддерживает полноценные POSIX-права
+                    pass  # Windows does not support full POSIX permissions
                 os.replace(tmp_path, DATA_FILE)
             finally:
                 if os.path.exists(tmp_path):
@@ -1607,15 +1606,15 @@ class DevopsNotepad(QMainWindow):
                 note["dirty"] = False
                 note["_saved_dict"] = dict(tab)
             self.status_left.setText(
-                tr("Сохранено в ") + datetime.now().strftime("%H:%M:%S")
+                tr('Saved to ') + datetime.now().strftime("%H:%M:%S")
             )
             self.update_window_title()
         except Exception as exc:
             self.status_left.setText(
-                trf("Ошибка сохранения: {error}", error=exc)
+                trf('Save error: {error}', error=exc)
             )
             print(
-                trf("Ошибка сохранения: {error}", error=exc),
+                trf('Save error: {error}', error=exc),
                 file=sys.stderr,
             )
 
@@ -1623,7 +1622,7 @@ class DevopsNotepad(QMainWindow):
         self.save_timer.start()
 
     def paintEvent(self, event):
-        """Залить фон окна с альфой, чтобы просвечивал рабочий стол."""
+        """Fill the window background with alpha so the desktop shows through."""
         alpha = self.opacity_value / 100.0
         if alpha < 0.999:
             painter = QPainter(self)
@@ -1681,7 +1680,7 @@ class DevopsNotepad(QMainWindow):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        # --- верхняя панель -------------------------------------------------
+        # --- top bar --------------------------------------------------------
         top = QWidget()
         top.setObjectName("TopPanel")
         top_layout = QVBoxLayout(top)
@@ -1692,44 +1691,44 @@ class DevopsNotepad(QMainWindow):
         row1.setSpacing(6)
 
         self.new_action = self._make_action(
-            tr("Новая"), tr("Новая вкладка (Ctrl+N)"), self.on_new_tab, "Ctrl+N"
+            tr('New'), tr('New tab (Ctrl+N)'), self.on_new_tab, "Ctrl+N"
         )
         self.save_action = self._make_action(
-            tr("Сохранить"), tr("Сохранить сейчас (Ctrl+S)"), self.save_state, "Ctrl+S"
+            tr('Save'), tr('Save now (Ctrl+S)'), self.save_state, "Ctrl+S"
         )
         self.copy_action = self._make_action(
-            tr("Копировать"),
-            tr("Скопировать текст вкладки (Ctrl+Shift+C)"),
+            tr('Copy'),
+            tr('Copy tab text (Ctrl+Shift+C)'),
             self.copy_all,
             "Ctrl+Shift+C",
         )
         self.find_action = self._make_action(
-            tr("Поиск"),
-            tr("Найти и заменить текст (Ctrl+F)"),
+            tr('Search'),
+            tr('Find and replace text (Ctrl+F)'),
             lambda: self.open_search(False),
             "Ctrl+F",
         )
         self.detect_action = self._make_action(
-            tr("Определить язык"),
-            tr("Определить язык по содержимому"),
+            tr('Detect language'),
+            tr('Detect language from content'),
             self.on_detect_language,
         )
         self.md_button = QToolButton()
         self.md_button.setText("B")
-        self.md_button.setToolTip(tr("Форматирование Markdown"))
+        self.md_button.setToolTip(tr('Markdown formatting'))
         self.md_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.md_menu = self.build_markdown_menu()
         self.md_button.setMenu(self.md_menu)
 
-        self.preview_action = QAction(tr("Просмотр"), self)
+        self.preview_action = QAction(tr('Preview'), self)
         self.preview_action.setCheckable(True)
         self.preview_action.setShortcut(QKeySequence("Ctrl+M"))
-        self.preview_action.setToolTip(tr("Предпросмотр Markdown (Ctrl+M)"))
+        self.preview_action.setToolTip(tr('Markdown preview (Ctrl+M)'))
         self.preview_action.toggled.connect(self.on_preview_toggled)
 
-        self.keep_action = QAction(tr("Поверх окон"), self)
+        self.keep_action = QAction(tr('Always on top'), self)
         self.keep_action.setCheckable(True)
-        self.keep_action.setToolTip(tr("Окно поверх всех (стикер)"))
+        self.keep_action.setToolTip(tr('Window always on top (sticky)'))
         self.keep_action.toggled.connect(self.on_keep_above_toggled)
 
         for action in (
@@ -1746,50 +1745,50 @@ class DevopsNotepad(QMainWindow):
         row1.addWidget(self._tool_button(self.keep_action))
         top_layout.addLayout(row1)
 
-        # --- вторая строка: название, язык, тема, шрифт ----------------------
+        # --- second row: title, language, theme, font -----------------------
         row2 = QHBoxLayout()
         row2.setSpacing(6)
-        row2.addWidget(QLabel(tr("Название:")))
+        row2.addWidget(QLabel(tr('Name:')))
         self.title_entry = QLineEdit()
-        self.title_entry.setPlaceholderText(tr("Название вкладки (F2)"))
+        self.title_entry.setPlaceholderText(tr('Tab name (F2)'))
         self.title_entry.setMinimumWidth(150)
         self.title_entry.setClearButtonEnabled(True)
         self.title_entry.textEdited.connect(self.on_title_edited)
         self.title_entry.editingFinished.connect(self.on_title_finished)
         row2.addWidget(self.title_entry, 1)
 
-        row2.addWidget(QLabel(tr("Язык:")))
+        row2.addWidget(QLabel(tr('Language:')))
         self.lang_combo = QComboBox()
-        self.lang_combo.setToolTip(tr("Подсветка синтаксиса"))
+        self.lang_combo.setToolTip(tr('Syntax highlighting'))
         for label, lang_id in LANGUAGE_VARIANTS:
             self.lang_combo.addItem(tr(label), lang_id)
         self.lang_combo.currentIndexChanged.connect(self.on_language_changed)
         row2.addWidget(self.lang_combo)
 
-        row2.addWidget(QLabel(tr("Тема:")))
+        row2.addWidget(QLabel(tr('Theme:')))
         self.theme_combo = QComboBox()
-        self.theme_combo.setToolTip(tr("Тема приложения"))
-        self.theme_combo.addItem(tr("Системная"), "system")
-        self.theme_combo.addItem(tr("Светлая"), "light")
-        self.theme_combo.addItem(tr("Тёмная"), "dark")
+        self.theme_combo.setToolTip(tr('App theme'))
+        self.theme_combo.addItem(tr('System'), "system")
+        self.theme_combo.addItem(tr('Light'), "light")
+        self.theme_combo.addItem(tr('Dark'), "dark")
         self.theme_combo.currentIndexChanged.connect(self.on_theme_changed)
         row2.addWidget(self.theme_combo)
 
-        row2.addWidget(QLabel(tr("Шрифт:")))
+        row2.addWidget(QLabel(tr('Font:')))
         self.font_spin = QSpinBox()
         self.font_spin.setRange(MIN_FONT_SIZE, MAX_FONT_SIZE)
         self.font_spin.setValue(self.font_size)
-        self.font_spin.setToolTip(tr("Размер шрифта редактора (Ctrl+колесо, Ctrl+±)"))
+        self.font_spin.setToolTip(tr('Editor font size (Ctrl+wheel, Ctrl+±)'))
         self.font_spin.valueChanged.connect(self.on_font_changed)
         row2.addWidget(self.font_spin)
 
-        row2.addWidget(QLabel(tr("Прозрачность:")))
+        row2.addWidget(QLabel(tr('Opacity:')))
         self.opacity_slider = QSlider(Qt.Orientation.Horizontal)
         self.opacity_slider.setRange(MIN_OPACITY, 100)
         self.opacity_slider.setValue(self.opacity_value)
         self.opacity_slider.setFixedWidth(105)
         self.opacity_slider.setToolTip(
-            tr("Прозрачность фона: 30–100% (текст остаётся непрозрачным)")
+            tr('Background opacity: 30–100% (text stays opaque)')
         )
         self.opacity_slider.valueChanged.connect(self.on_opacity_changed)
         row2.addWidget(self.opacity_slider)
@@ -1797,9 +1796,9 @@ class DevopsNotepad(QMainWindow):
         top_layout.addLayout(row2)
         outer.addWidget(top)
 
-        # --- вкладки ---------------------------------------------------------
+        # --- tabs -----------------------------------------------------------
         self.tabs_widget = self._make_tab_widget("left")
-        # Правая панель для двух **независимых** буферов рядом.
+        # Right pane for two **independent** buffers side by side.
         self.tabs_widget_right = self._make_tab_widget("right")
 
         self.view_splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -1809,7 +1808,7 @@ class DevopsNotepad(QMainWindow):
         self.tabs_widget_right.setVisible(False)
 
         self.search_panel = self.build_search_panel()
-        # Вертикальный сплиттер позволяет растянуть результаты поиска.
+        # A vertical splitter lets the user stretch the search results.
         self.main_splitter = QSplitter(Qt.Orientation.Vertical)
         self.main_splitter.setChildrenCollapsible(False)
         self.main_splitter.addWidget(self.view_splitter)
@@ -1818,8 +1817,8 @@ class DevopsNotepad(QMainWindow):
         self.main_splitter.setStretchFactor(1, 0)
         outer.addWidget(self.main_splitter, 1)
 
-        # --- статус ----------------------------------------------------------
-        self.status_left = QLabel(tr("Готово"))
+        # --- status ---------------------------------------------------------
+        self.status_left = QLabel(tr('Done'))
         self.status_right = QLabel("")
         self.statusBar().addWidget(self.status_left, 1)
         self.statusBar().addPermanentWidget(self.status_right)
@@ -1866,44 +1865,44 @@ class DevopsNotepad(QMainWindow):
 
         row = QHBoxLayout()
         row.setSpacing(6)
-        row.addWidget(QLabel(tr("Найти:")))
+        row.addWidget(QLabel(tr('Find:')))
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText(tr("Фрагмент текста или regex"))
-        self.search_input.setToolTip(tr("Ctrl+F — открыть поиск, Enter — найти дальше"))
+        self.search_input.setPlaceholderText(tr('Text fragment or regex'))
+        self.search_input.setToolTip(tr('Ctrl+F — open search, Enter — find next'))
         self.search_input.setClearButtonEnabled(True)
         self.search_input.returnPressed.connect(lambda: self.find_next(1))
         row.addWidget(self.search_input, 1)
 
-        row.addWidget(QLabel(tr("Заменить:")))
+        row.addWidget(QLabel(tr('Replace:')))
         self.replace_input = QLineEdit()
-        self.replace_input.setPlaceholderText(tr("Новый текст"))
+        self.replace_input.setPlaceholderText(tr('New text'))
         self.replace_input.setClearButtonEnabled(True)
         self.replace_input.returnPressed.connect(lambda: self.find_next(1))
         row.addWidget(self.replace_input, 1)
 
-        self.find_next_button = QPushButton(tr("Найти"))
+        self.find_next_button = QPushButton(tr('Find'))
         self.find_next_button.clicked.connect(lambda: self.find_next(1))
         row.addWidget(self.find_next_button)
-        self.replace_button = QPushButton(tr("Заменить"))
+        self.replace_button = QPushButton(tr('Replace'))
         self.replace_button.clicked.connect(self.replace_current)
         row.addWidget(self.replace_button)
-        self.replace_all_button = QPushButton(tr("Заменить всё"))
+        self.replace_all_button = QPushButton(tr('Replace all'))
         self.replace_all_button.clicked.connect(self.replace_all_matches)
         row.addWidget(self.replace_all_button)
-        self.close_search_button = QPushButton(tr("Закрыть"))
+        self.close_search_button = QPushButton(tr('Close'))
         self.close_search_button.clicked.connect(self.close_search)
         row.addWidget(self.close_search_button)
         layout.addLayout(row)
 
         options = QHBoxLayout()
         options.setSpacing(10)
-        self.case_check = QCheckBox(tr("С учётом регистра"))
-        self.word_check = QCheckBox(tr("Только слово"))
+        self.case_check = QCheckBox(tr('Case sensitive'))
+        self.word_check = QCheckBox(tr('Whole word'))
         self.regex_check = QCheckBox("Regex")
         self.regex_check.setToolTip(
-            tr("Регулярное выражение: .*  \\d+  ^начало  конец$")
+            tr('Regular expression: .*  \\d+  ^start  end$')
         )
-        self.all_tabs_check = QCheckBox(tr("Во всех вкладках"))
+        self.all_tabs_check = QCheckBox(tr('In all tabs'))
         self.all_tabs_check.setChecked(True)
         self.case_check.toggled.connect(self.schedule_search)
         self.word_check.toggled.connect(self.schedule_search)
@@ -1921,7 +1920,7 @@ class DevopsNotepad(QMainWindow):
         self.results_list = QListWidget()
         self.results_list.setMinimumHeight(84)
         self.results_list.setToolTip(
-            tr("Двойной клик переходит к совпадению; Esc закрывает панель")
+            tr('Double-click jumps to the match; Esc closes the panel')
         )
         self.results_list.itemDoubleClicked.connect(self.on_result_double_clicked)
         layout.addWidget(self.results_list)
@@ -1933,10 +1932,10 @@ class DevopsNotepad(QMainWindow):
         panel.setVisible(False)
         return panel
 
-    # ----------------------------------------------------- поиск / замена
+    # ----------------------------------------------------- search / replace
 
     def open_search(self, replace_mode=False):
-        """Показать панель поиска; Ctrl+F — поиск, Ctrl+H — замена."""
+        """Show the search panel; Ctrl+F searches, Ctrl+H replaces."""
         self.search_panel.setVisible(True)
         if hasattr(self, "main_splitter"):
             sizes = self.main_splitter.sizes()
@@ -1976,11 +1975,11 @@ class DevopsNotepad(QMainWindow):
 
     @staticmethod
     def find_matches(note, pattern):
-        """Совпадения в заметке: позиции в документе и номер строки.
+        """Matches in a note: document positions and line numbers.
 
-        Номер строки считается за один проход по тексту, а не через
-        text.count("\\n", 0, start) для каждого совпадения — иначе на
-        больших буферах поиск превращается в O(n²).
+        Line numbers are computed in one pass over the text instead of
+        text.count("\n", 0, start) per match — otherwise searching large
+        buffers becomes O(n²).
         """
         text = note["editor"].toPlainText()
         matches = []
@@ -2002,7 +2001,7 @@ class DevopsNotepad(QMainWindow):
         return matches
 
     def update_search_highlights(self):
-        """Подсветить все совпадения в редакторах, текущее — ярче."""
+        """Highlight all matches in the editors, the current one brighter."""
         if not self.search_panel.isVisible():
             return
         by_note = {}
@@ -2022,7 +2021,7 @@ class DevopsNotepad(QMainWindow):
             note["editor"].clear_search_selections()
 
     def run_search(self):
-        """Пересобрать список совпадений по всем выбранным буферам."""
+        """Rebuild the match list across all selected buffers."""
         self.search_timer.stop()
         self._search_results = []
         self._search_index = -1
@@ -2045,7 +2044,7 @@ class DevopsNotepad(QMainWindow):
             pattern = re.compile(expression, flags)
         except re.error as exc:
             self.search_count.setText(
-                trf("Некорректный regex: {error}", error=exc)
+                trf('Invalid regex: {error}', error=exc)
             )
             return
 
@@ -2057,7 +2056,7 @@ class DevopsNotepad(QMainWindow):
                     snippet = snippet[:37] + "…"
                 item = QListWidgetItem(
                     trf(
-                        "{title} — строка {line}: {snippet}",
+                        '{title} — line {line}: {snippet}',
                         title=note["title"],
                         line=match["line"],
                         snippet=snippet,
@@ -2065,7 +2064,7 @@ class DevopsNotepad(QMainWindow):
                 )
                 item.setToolTip(
                     trf(
-                        "{title}, строка {line}:\n{text}",
+                        '{title}, line {line}:\n{text}',
                         title=note["title"],
                         line=match["line"],
                         text=match["text"],
@@ -2075,9 +2074,9 @@ class DevopsNotepad(QMainWindow):
 
         count = len(self._search_results)
         self.search_count.setText(
-            trf("Найдено: {count}", count=count)
+            trf('Found: {count}', count=count)
             if count
-            else tr("Нет совпадений")
+            else tr('No matches')
         )
         self.update_search_highlights()
 
@@ -2107,7 +2106,7 @@ class DevopsNotepad(QMainWindow):
 
         pane = note.get("pane", "left")
         if pane == "right" and not self.split_view:
-            # Искомый буфер мог быть перенесён в левую панель при скрытии.
+            # The searched buffer could have been moved to the left pane when hidden.
             self.set_split_view(True, save=False)
         widget = self.pane_widget(pane)
         tab_index = widget.indexOf(note["splitter"])
@@ -2153,7 +2152,7 @@ class DevopsNotepad(QMainWindow):
         if self._search_dirty or not self._search_results:
             self.run_search()
         if not self._search_results:
-            self.status_left.setText(tr("Совпадений для замены нет"))
+            self.status_left.setText(tr('No matches to replace'))
             return
         index = self._search_index if self._search_index >= 0 else 0
         if index >= len(self._search_results):
@@ -2169,13 +2168,13 @@ class DevopsNotepad(QMainWindow):
         if self._search_results:
             self.find_next(1)
         else:
-            self.status_left.setText(tr("Замена выполнена, совпадений больше нет"))
+            self.status_left.setText(tr('Replacement done, no more matches'))
 
     def replace_all_matches(self):
         if self._search_dirty or not self._search_results:
             self.run_search()
         if not self._search_results:
-            self.status_left.setText(tr("Совпадений для замены нет"))
+            self.status_left.setText(tr('No matches to replace'))
             return
         replacement = self.replace_input.text()
         replaced = len(self._search_results)
@@ -2184,14 +2183,14 @@ class DevopsNotepad(QMainWindow):
             by_note.setdefault(id(match["note"]), []).append(match)
         for matches in by_note.values():
             note = matches[0]["note"]
-            # Сначала конец фото: так смещения остальных совпадений не сдвигаются.
+            # Image end first: this way the offsets of other matches do not shift.
             for match in sorted(matches, key=lambda m: m["start"], reverse=True):
                 self._replace_at(note, match["start"], match["end"], replacement)
             self.on_editor_changed(note)
         self._search_dirty = True
         self.run_search()
         self.status_left.setText(
-            trf("Заменено совпадений: {count}", count=replaced)
+            trf('Matches replaced: {count}', count=replaced)
         )
 
     def _make_action(self, text, tooltip, handler, shortcut=None):
@@ -2212,16 +2211,16 @@ class DevopsNotepad(QMainWindow):
     def build_menu(self):
         menu_bar = self.menuBar()
 
-        file_menu = menu_bar.addMenu(tr("Файл"))
-        self.open_action = QAction(tr("Открыть файл…"), self)
+        file_menu = menu_bar.addMenu(tr('File'))
+        self.open_action = QAction(tr('Open file…'), self)
         self.open_action.setShortcut(QKeySequence("Ctrl+O"))
-        self.open_action.setToolTip(tr("Открыть текстовый файл или картинку в новой вкладке"))
+        self.open_action.setToolTip(tr('Open a text file or image in a new tab'))
         self.open_action.triggered.connect(self.on_open_files)
         file_menu.addAction(self.open_action)
 
-        self.save_as_action = QAction(tr("Сохранить в файл…"), self)
+        self.save_as_action = QAction(tr('Save to file…'), self)
         self.save_as_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
-        self.save_as_action.setToolTip(tr("Сохранить текущий буфер в обычный файл"))
+        self.save_as_action.setToolTip(tr('Save the current buffer to a regular file'))
         self.save_as_action.triggered.connect(self.on_save_as)
         file_menu.addAction(self.save_as_action)
         file_menu.addSeparator()
@@ -2229,118 +2228,118 @@ class DevopsNotepad(QMainWindow):
         file_menu.addAction(self.save_action)
         file_menu.addAction(self.copy_action)
         file_menu.addSeparator()
-        screenshots_menu = file_menu.addMenu(tr("Скриншоты"))
-        add_shot = QAction(tr("Добавить скриншот…"), self)
+        screenshots_menu = file_menu.addMenu(tr('Screenshots'))
+        add_shot = QAction(tr('Add screenshot…'), self)
         add_shot.triggered.connect(self.on_add_screenshot_file)
         screenshots_menu.addAction(add_shot)
-        paste_shot = QAction(tr("Вставить из буфера"), self)
+        paste_shot = QAction(tr('Paste from clipboard'), self)
         paste_shot.setShortcut(QKeySequence("Ctrl+Shift+V"))
         paste_shot.triggered.connect(self.on_paste_screenshot)
         screenshots_menu.addAction(paste_shot)
-        capture_shot = QAction(tr("Сделать скриншот окна"), self)
+        capture_shot = QAction(tr('Take window screenshot'), self)
         capture_shot.triggered.connect(self.on_capture_screenshot)
         screenshots_menu.addAction(capture_shot)
-        copy_shot = QAction(tr("Копировать скриншот в буфер"), self)
+        copy_shot = QAction(tr('Copy screenshot to clipboard'), self)
         copy_shot.setShortcut(QKeySequence("Ctrl+Alt+C"))
         copy_shot.triggered.connect(lambda: self.copy_screenshot())
         screenshots_menu.addAction(copy_shot)
         screenshots_menu.addSeparator()
-        next_shot = QAction(tr("Следующий скриншот"), self)
+        next_shot = QAction(tr('Next screenshot'), self)
         next_shot.triggered.connect(lambda: self.on_next_screenshot(1))
         screenshots_menu.addAction(next_shot)
-        prev_shot = QAction(tr("Предыдущий скриншот"), self)
+        prev_shot = QAction(tr('Previous screenshot'), self)
         prev_shot.triggered.connect(lambda: self.on_next_screenshot(-1))
         screenshots_menu.addAction(prev_shot)
-        remove_shot = QAction(tr("Убрать скриншот"), self)
+        remove_shot = QAction(tr('Remove screenshot'), self)
         remove_shot.triggered.connect(lambda: self.on_remove_screenshot())
         screenshots_menu.addAction(remove_shot)
-        remove_group_shot = QAction(tr("Очистить скриншоты группой…"), self)
+        remove_group_shot = QAction(tr('Clear screenshots in bulk…'), self)
         remove_group_shot.triggered.connect(lambda: self.on_remove_screenshot_group())
         screenshots_menu.addAction(remove_group_shot)
-        clear_shots = QAction(tr("Очистить все скриншоты…"), self)
+        clear_shots = QAction(tr('Clear all screenshots…'), self)
         clear_shots.triggered.connect(lambda: self.on_clear_screenshots())
         screenshots_menu.addAction(clear_shots)
         file_menu.addSeparator()
-        quit_action = QAction(tr("Выход"), self)
+        quit_action = QAction(tr('Quit'), self)
         quit_action.setShortcut(QKeySequence("Ctrl+Q"))
         quit_action.triggered.connect(self.close)
         file_menu.addAction(quit_action)
 
-        edit_menu = menu_bar.addMenu(tr("Правка"))
+        edit_menu = menu_bar.addMenu(tr('Edit'))
         edit_menu.addAction(self.find_action)
-        replace_action = QAction(tr("Найти и заменить…"), self)
+        replace_action = QAction(tr('Find and replace…'), self)
         replace_action.setShortcut(QKeySequence("Ctrl+H"))
-        replace_action.setToolTip(tr("Открыть панель поиска и замены"))
+        replace_action.setToolTip(tr('Open the find and replace panel'))
         replace_action.triggered.connect(lambda: self.open_search(True))
         edit_menu.addAction(replace_action)
-        find_next_action = QAction(tr("Найти далее"), self)
+        find_next_action = QAction(tr('Find next'), self)
         find_next_action.setShortcut(QKeySequence("F3"))
         find_next_action.triggered.connect(lambda: self.find_next(1))
         edit_menu.addAction(find_next_action)
-        find_prev_action = QAction(tr("Найти ранее"), self)
+        find_prev_action = QAction(tr('Find previous'), self)
         find_prev_action.setShortcut(QKeySequence("Shift+F3"))
         find_prev_action.triggered.connect(lambda: self.find_next(-1))
         edit_menu.addAction(find_prev_action)
 
-        tab_menu = menu_bar.addMenu(tr("Вкладка"))
-        rename_action = QAction(tr("Переименовать"), self)
+        tab_menu = menu_bar.addMenu(tr('Tab'))
+        rename_action = QAction(tr('Rename'), self)
         rename_action.setShortcut(QKeySequence("F2"))
         rename_action.triggered.connect(self.on_rename)
         tab_menu.addAction(rename_action)
-        color_action = QAction(tr("Цвет вкладки…"), self)
+        color_action = QAction(tr('Tab color…'), self)
         color_action.triggered.connect(self.on_current_tab_color)
         tab_menu.addAction(color_action)
-        close_action = QAction(tr("Закрыть вкладку"), self)
+        close_action = QAction(tr('Close tab'), self)
         close_action.setShortcut(QKeySequence("Ctrl+W"))
         close_action.triggered.connect(self.on_close_current)
         tab_menu.addAction(close_action)
-        self.reopen_action = QAction(tr("Вернуть закрытую вкладку"), self)
+        self.reopen_action = QAction(tr('Reopen closed tab'), self)
         self.reopen_action.setShortcut(QKeySequence("Ctrl+Shift+T"))
-        self.reopen_action.setToolTip(tr("Открыть последнюю закрытую вкладку"))
+        self.reopen_action.setToolTip(tr('Open the last closed tab'))
         self.reopen_action.triggered.connect(self.reopen_closed_tab)
         tab_menu.addAction(self.reopen_action)
         tab_menu.addSeparator()
-        prev_action = QAction(tr("Предыдущая вкладка"), self)
+        prev_action = QAction(tr('Previous tab'), self)
         prev_action.setShortcut(QKeySequence("Ctrl+PgUp"))
         prev_action.triggered.connect(lambda: self.step_tab(-1))
         tab_menu.addAction(prev_action)
-        next_action = QAction(tr("Следующая вкладка"), self)
+        next_action = QAction(tr('Next tab'), self)
         next_action.setShortcut(QKeySequence("Ctrl+PgDown"))
         next_action.triggered.connect(lambda: self.step_tab(1))
         tab_menu.addAction(next_action)
 
-        view_menu = menu_bar.addMenu(tr("Вид"))
+        view_menu = menu_bar.addMenu(tr('View'))
         view_menu.addAction(self.preview_action)
         view_menu.addAction(self.keep_action)
-        self.wrap_action = QAction(tr("Перенос строк"), self)
+        self.wrap_action = QAction(tr('Word wrap'), self)
         self.wrap_action.setCheckable(True)
         self.wrap_action.setChecked(self.word_wrap)
-        self.wrap_action.setToolTip(tr("Переносить длинные строки по ширине окна"))
+        self.wrap_action.setToolTip(tr('Wrap long lines to the window width'))
         self.wrap_action.toggled.connect(self.on_word_wrap_toggled)
         view_menu.addAction(self.wrap_action)
-        self.image_split_action = QAction(tr("Текст + скриншот"), self)
+        self.image_split_action = QAction(tr('Text + screenshot'), self)
         self.image_split_action.setCheckable(True)
-        self.image_split_action.setToolTip(tr("Разделить экран: заметка и скриншот"))
+        self.image_split_action.setToolTip(tr('Split screen: note and screenshot'))
         self.image_split_action.toggled.connect(self.on_image_split_toggled)
         view_menu.addAction(self.image_split_action)
-        self.split_editor_action = QAction(tr("Два буфера рядом"), self)
+        self.split_editor_action = QAction(tr('Two buffers side by side'), self)
         self.split_editor_action.setCheckable(True)
         self.split_editor_action.setShortcut(QKeySequence("Ctrl+Shift+H"))
-        self.split_editor_action.setToolTip(tr("Разделить экран: два разных буфера рядом"))
+        self.split_editor_action.setToolTip(tr('Split screen: two different buffers side by side'))
         self.split_editor_action.toggled.connect(self.on_split_editor_toggled)
         view_menu.addAction(self.split_editor_action)
-        move_pane_action = QAction(tr("Переместить в другую панель"), self)
+        move_pane_action = QAction(tr('Move to other pane'), self)
         move_pane_action.triggered.connect(self.on_move_to_other_pane)
         view_menu.addAction(move_pane_action)
         view_menu.addSeparator()
-        theme_menu = view_menu.addMenu(tr("Тема"))
+        theme_menu = view_menu.addMenu(tr('Theme'))
         self.theme_group = QActionGroup(self)
         self.theme_group.setExclusive(True)
         self.theme_actions = {}
         for label, theme_id in (
-            (tr("Системная"), "system"),
-            (tr("Светлая"), "light"),
-            (tr("Тёмная"), "dark"),
+            (tr('System'), "system"),
+            (tr('Light'), "light"),
+            (tr('Dark'), "dark"),
         ):
             action = QAction(label, self)
             action.setCheckable(True)
@@ -2351,7 +2350,7 @@ class DevopsNotepad(QMainWindow):
             self.theme_group.addAction(action)
             theme_menu.addAction(action)
             self.theme_actions[theme_id] = action
-        language_menu = view_menu.addMenu(tr("Язык интерфейса"))
+        language_menu = view_menu.addMenu(tr('Interface language'))
         self.language_group = QActionGroup(self)
         self.language_group.setExclusive(True)
         for code, _native, _english in LANGUAGES:
@@ -2364,17 +2363,17 @@ class DevopsNotepad(QMainWindow):
             self.language_group.addAction(action)
             language_menu.addAction(action)
         view_menu.addSeparator()
-        bigger_action = QAction(tr("Увеличить шрифт"), self)
+        bigger_action = QAction(tr('Increase font'), self)
         bigger_action.setShortcuts(
             [QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")]
         )
         bigger_action.triggered.connect(lambda: self.apply_font_size(self.font_size + 1))
         view_menu.addAction(bigger_action)
-        smaller_action = QAction(tr("Уменьшить шрифт"), self)
+        smaller_action = QAction(tr('Decrease font'), self)
         smaller_action.setShortcut(QKeySequence("Ctrl+-"))
         smaller_action.triggered.connect(lambda: self.apply_font_size(self.font_size - 1))
         view_menu.addAction(smaller_action)
-        reset_zoom_action = QAction(tr("Сбросить размер шрифта"), self)
+        reset_zoom_action = QAction(tr('Reset font size'), self)
         reset_zoom_action.setShortcut(QKeySequence("Ctrl+0"))
         reset_zoom_action.triggered.connect(
             lambda: self.apply_font_size(DEFAULT_FONT_SIZE)
@@ -2387,43 +2386,43 @@ class DevopsNotepad(QMainWindow):
         for action in self.md_menu.actions():
             markdown_menu.addAction(action)
 
-        help_menu = menu_bar.addMenu(tr("Справка"))
-        shortcuts_action = QAction(tr("Горячие клавиши"), self)
+        help_menu = menu_bar.addMenu(tr('Help'))
+        shortcuts_action = QAction(tr('Keyboard shortcuts'), self)
         shortcuts_action.setShortcut(QKeySequence("F1"))
         shortcuts_action.triggered.connect(self.on_shortcuts)
         help_menu.addAction(shortcuts_action)
-        config_action = QAction(tr("Открыть папку конфигурации"), self)
+        config_action = QAction(tr('Open config folder'), self)
         config_action.triggered.connect(self.on_open_config_dir)
         help_menu.addAction(config_action)
         help_menu.addSeparator()
-        donate_action = QAction(tr("Поддержать проект"), self)
+        donate_action = QAction(tr('Support the project'), self)
         donate_action.triggered.connect(self.on_donate)
         help_menu.addAction(donate_action)
-        project_action = QAction(tr("Сайт проекта"), self)
+        project_action = QAction(tr('Project website'), self)
         project_action.triggered.connect(self.on_project_site)
         help_menu.addAction(project_action)
         help_menu.addSeparator()
-        about_action = QAction(tr("О программе"), self)
+        about_action = QAction(tr('About'), self)
         about_action.triggered.connect(self.on_about)
         help_menu.addAction(about_action)
 
     def build_markdown_menu(self):
         menu = QMenu(self)
-        menu.addAction(self._md_action(tr("Полужирный"), "**", "**", tr("жирный"), "Ctrl+B"))
-        menu.addAction(self._md_action(tr("Курсив"), "*", "*", tr("курсив"), "Ctrl+I"))
-        menu.addAction(self._md_action(tr("Зачёркнутый"), "~~", "~~", tr("зачёркнутый")))
+        menu.addAction(self._md_action(tr('Bold'), "**", "**", tr('bold'), "Ctrl+B"))
+        menu.addAction(self._md_action(tr('Italic'), "*", "*", tr('italic'), "Ctrl+I"))
+        menu.addAction(self._md_action(tr('Strikethrough'), "~~", "~~", tr('strikethrough')))
         menu.addSeparator()
-        menu.addAction(self._md_prefix_action(tr("Заголовок"), "# "))
-        menu.addAction(self._md_prefix_action(tr("Список"), "- "))
-        menu.addAction(self._md_prefix_action(tr("Нумерованный список"), "1. "))
-        menu.addAction(self._md_prefix_action(tr("Цитата"), "> "))
+        menu.addAction(self._md_prefix_action(tr('Heading'), "# "))
+        menu.addAction(self._md_prefix_action(tr('List'), "- "))
+        menu.addAction(self._md_prefix_action(tr('Numbered list'), "1. "))
+        menu.addAction(self._md_prefix_action(tr('Quote'), "> "))
         menu.addSeparator()
         menu.addAction(
-            self._md_action(tr("Ссылка"), "[", "](https://)", tr("текст"), "Ctrl+K")
+            self._md_action(tr('Link'), "[", "](https://)", tr('text'), "Ctrl+K")
         )
-        menu.addAction(self._md_action(tr("Код"), "`", "`", tr("код")))
-        menu.addAction(self._md_action(tr("Блок кода"), "```\n", "\n```", ""))
-        menu.addAction(self._md_action(tr("Горизонтальная линия"), "\n---\n", "", ""))
+        menu.addAction(self._md_action(tr('Code'), "`", "`", tr('code')))
+        menu.addAction(self._md_action(tr('Code block'), "```\n", "\n```", ""))
+        menu.addAction(self._md_action(tr('Horizontal rule'), "\n---\n", "", ""))
         return menu
 
     def _md_action(self, label, before, after, placeholder, shortcut=None):
@@ -2440,7 +2439,7 @@ class DevopsNotepad(QMainWindow):
         action.triggered.connect(lambda *_: self.md_prefix_lines(prefix))
         return action
 
-    # ------------------------------------------------------------- темы
+    # ------------------------------------------------------------- themes
 
     def resolve_dark(self):
         if self.theme == "dark":
@@ -2510,7 +2509,7 @@ class DevopsNotepad(QMainWindow):
             self.updating_ui = False
         if save:
             self.status_left.setText(
-                trf("Размер шрифта: {size}", size=self.font_size)
+                trf('Font size: {size}', size=self.font_size)
             )
             self.schedule_save()
 
@@ -2521,14 +2520,14 @@ class DevopsNotepad(QMainWindow):
             return
         self.status_left.setText(
             trf(
-                "Прозрачность фона: {value}% (текст не бледнеет)",
+                'Background opacity: {value}% (text does not fade)',
                 value=self.opacity_value,
             )
         )
         self.schedule_save()
 
     def apply_opacity(self):
-        """Перекрасить фон под текущую прозрачность, не трогая текст."""
+        """Repaint the background for the current opacity without touching the text."""
         palette = editor_palette(self.dark)
         alpha = self.opacity_value / 100.0
         self.setStyleSheet(app_stylesheet(palette, alpha))
@@ -2552,11 +2551,11 @@ class DevopsNotepad(QMainWindow):
             note["editor"].setLineWrapMode(mode)
         if not self.updating_ui:
             self.status_left.setText(
-                tr("Перенос строк включён") if self.word_wrap else tr("Перенос строк выключен")
+                tr('Word wrap on') if self.word_wrap else tr('Word wrap off')
             )
             self.schedule_save()
 
-    # --------------------------------------------------------- вкладки
+    # --------------------------------------------------------- tabs
 
     def refresh_tab_colors(self):
         for pane in ("left", "right"):
@@ -2572,12 +2571,11 @@ class DevopsNotepad(QMainWindow):
                 [note["id"] for note in notes],
             )
             for index, note in enumerate(notes):
-                language = note.get("language") or tr("текст")
+                language = note.get("language") or tr('text')
                 widget.setTabToolTip(
                     index,
                     trf(
-                        "{title} · {language}\n"
-                        "Двойной клик — переименовать, средняя кнопка — закрыть",
+                        '{title} · {language}\nDouble-click — rename, middle-click — close',
                         title=note["title"],
                         language=language,
                     ),
@@ -2610,8 +2608,8 @@ class DevopsNotepad(QMainWindow):
         return note["editor"] if note is not None else None
 
     def unique_title(self, title, exclude=None):
-        """Уникальное имя вкладки: при дубле добавляем нумерацию «(N)»."""
-        base = (title or "").strip() or tr("Буфер")
+        """Unique tab name: on a duplicate add a «(N)» suffix."""
+        base = (title or "").strip() or tr('Buffer')
         used = {
             (note.get("title") or "").strip().lower()
             for note in self.tabs
@@ -2619,7 +2617,7 @@ class DevopsNotepad(QMainWindow):
         }
         if base.lower() not in used:
             return base
-        # «Буфер (2)» при дубле становится «Буфер (3)», а не «Буфер (2) (2)».
+        # A duplicate of "Buffer (2)" becomes "Buffer (3)", not "Buffer (2) (2)".
         match = re.match(r"^(.*?)\s*\((\d+)\)$", base)
         if match and match.group(1).strip():
             stem = match.group(1).strip()
@@ -2649,7 +2647,7 @@ class DevopsNotepad(QMainWindow):
         scroll=None,
         splitter_sizes=None,
     ):
-        title = self.unique_title(title or tr("Буфер"))
+        title = self.unique_title(title or tr('Buffer'))
         note = {
             "id": note_id or uuid.uuid4().hex,
             "title": title,
@@ -2660,14 +2658,14 @@ class DevopsNotepad(QMainWindow):
             "preview": None,
             "preview_dirty": True,
             "dirty": False,
-            # Скриншоты хранятся файлами, здесь — пути относительно CONFIG_DIR.
+            # Screenshots are stored as files; here are paths relative to CONFIG_DIR.
             "screenshots": list(screenshots or []),
             "screenshot_index": max(0, int(screenshot_index or 0)),
             "show_image": bool(show_image),
             "image_pane": None,
             "image_cache_path": None,
             "image_cache_pixmap": None,
-            # В какой панели находится вкладка: left/right.
+            # Which pane the tab is in: left/right.
             "pane": pane if pane in ("left", "right") else "left",
         }
 
@@ -2686,7 +2684,7 @@ class DevopsNotepad(QMainWindow):
         note["splitter"].addWidget(note["editor"])
         note["splitter"].setStretchFactor(0, 1)
 
-        # Панель картинки/скриншота: «текст + скриншот».
+        # Pane for an image/screenshot: "text + screenshot".
         note["image_pane"] = QWidget()
         image_layout = QVBoxLayout(note["image_pane"])
         image_layout.setContentsMargins(0, 0, 0, 0)
@@ -2696,7 +2694,7 @@ class DevopsNotepad(QMainWindow):
         nav.setSpacing(4)
         note["image_prev_btn"] = QToolButton()
         note["image_prev_btn"].setText("◀")
-        note["image_prev_btn"].setToolTip(tr("Предыдущий скриншот"))
+        note["image_prev_btn"].setToolTip(tr('Previous screenshot'))
         note["image_prev_btn"].setAutoRaise(True)
         note["image_prev_btn"].setFixedWidth(26)
         note["image_prev_btn"].clicked.connect(
@@ -2708,7 +2706,7 @@ class DevopsNotepad(QMainWindow):
         nav.addWidget(note["image_counter"], 1)
         note["image_next_btn"] = QToolButton()
         note["image_next_btn"].setText("▶")
-        note["image_next_btn"].setToolTip(tr("Следующий скриншот"))
+        note["image_next_btn"].setToolTip(tr('Next screenshot'))
         note["image_next_btn"].setAutoRaise(True)
         note["image_next_btn"].setFixedWidth(26)
         note["image_next_btn"].clicked.connect(
@@ -2740,7 +2738,7 @@ class DevopsNotepad(QMainWindow):
         note["image_pane"].setVisible(bool(note["show_image"]))
         note["splitter"].addWidget(note["image_pane"])
 
-        # Вкладку можно бросить не только на полосу вкладок, но и в текст.
+        # A tab can be dropped not only on the tab bar but also into the text.
         for drop_widget in (
             note["editor"],
             note["splitter"],
@@ -2784,7 +2782,7 @@ class DevopsNotepad(QMainWindow):
         pane_widget = self.pane_widget(note["pane"])
         index = pane_widget.addTab(note["splitter"], title)
         pane_widget.setTabToolTip(
-            index, tr("Правая кнопка — цвет вкладки, двойной клик — переименовать")
+            index, tr('Right-click — tab color, double-click — rename')
         )
         self.install_close_button_filter(note)
         self.update_image_pane(note)
@@ -2818,9 +2816,9 @@ class DevopsNotepad(QMainWindow):
         changed = new_language != note["language"]
         note["language"] = new_language
         lexer = lexer_for_language(lang_id)
-        # Переподсветка меняет документ технически, но это не правка пользователя:
-        # не помечаем заметку грязной и не сбрасываем результат поиска.
-        # При простом переключении вкладки язык тот же — не пересчитываем заново.
+        # Re-highlighting technically changes the document, but it is not a user edit:
+        # do not mark the note dirty and do not reset the search result.
+        # A plain tab switch keeps the same language — do not recompute.
         if changed or note["highlighter"].lexer is None:
             blocked = note["editor"].blockSignals(True)
             try:
@@ -2866,22 +2864,22 @@ class DevopsNotepad(QMainWindow):
                 note["preview"].hide()
             self.update_counts(note)
             self.status_left.setText(
-                tr("Есть несохранённые изменения…")
+                tr('Unsaved changes…')
                 if note.get("dirty")
-                else tr("Сохранено")
+                else tr('Saved')
             )
             self.update_window_title()
         finally:
             self.updating_ui = False
 
     def update_window_title(self):
-        """Заголовок окна: имя буфера, маркер изменений и панель."""
+        """Window title: buffer name, modification marker and pane."""
         if self._suppress_update_title:
             return
         note = self.current_note()
         parts = [APP_NAME]
         if note is not None:
-            name = note.get("title") or tr("Буфер")
+            name = note.get("title") or tr('Buffer')
             if note.get("dirty"):
                 name += " •"
             parts.append(name)
@@ -2892,7 +2890,7 @@ class DevopsNotepad(QMainWindow):
             self._suppress_update_title = False
 
     def _restore_tab_view(self, note, cursor=None, scroll=None):
-        """Восстановить позицию курсора, прокрутку и размеры сплиттера."""
+        """Restore cursor position, scroll and splitter sizes."""
         if note not in self.tabs:
             return
         editor = note["editor"]
@@ -2916,19 +2914,18 @@ class DevopsNotepad(QMainWindow):
         if note.get("dirty"):
             self.status_left.setText(
                 trf(
-                    "Есть несохранённые изменения…   Строка {line}, "
-                    "столбец {column}",
+                    'Unsaved changes…   Line {line}, column {column}',
                     line=line,
                     column=column,
                 )
             )
         else:
             self.status_left.setText(
-                trf("Строка {line}, столбец {column}", line=line, column=column)
+                trf('Line {line}, column {column}', line=line, column=column)
             )
 
     def on_splitter_moved(self, note):
-        # Размеры панелей сохраняются отдельными полями, содержимое не менялось.
+        # Pane sizes are stored in separate fields; the content has not changed.
         self.schedule_save()
 
     def on_title_edited(self, text):
@@ -2951,7 +2948,7 @@ class DevopsNotepad(QMainWindow):
     def on_title_finished(self):
         if self.updating_ui:
             return
-        # Переименовываем именно ту вкладку, чьё название редактировали.
+        # Rename exactly the tab whose title was edited.
         note = getattr(self, "_title_edit_note", None) or self.current_note()
         self._title_edit_note = None
         if note is None or note not in self.tabs:
@@ -2960,7 +2957,7 @@ class DevopsNotepad(QMainWindow):
         if not raw:
             pane_widget = self.pane_widget(note.get("pane", "left"))
             index = pane_widget.indexOf(note["splitter"])
-            raw = trf("Буфер {number}", number=max(1, index + 1))
+            raw = trf('Buffer {number}', number=max(1, index + 1))
         unique = self.unique_title(raw, exclude=note)
         if unique == note["title"]:
             return
@@ -2998,7 +2995,7 @@ class DevopsNotepad(QMainWindow):
 
     def on_new_tab(self):
         self.add_tab(
-            title=trf("Буфер {number}", number=len(self.tabs) + 1),
+            title=trf('Buffer {number}', number=len(self.tabs) + 1),
             content="",
             language="",
             pane=self.current_pane(),
@@ -3006,11 +3003,11 @@ class DevopsNotepad(QMainWindow):
         self.schedule_save()
         self.title_entry.setFocus()
 
-    # --------------------------------------------------- файлы и экспорт
+    # --------------------------------------------------- files and export
 
     def on_open_files(self):
         paths, _filter = QFileDialog.getOpenFileNames(
-            self, tr("Открыть файлы"), "", tr(TEXT_FILE_FILTER)
+            self, tr('Open files'), "", tr(TEXT_FILE_FILTER)
         )
         if not paths:
             return
@@ -3020,11 +3017,11 @@ class DevopsNotepad(QMainWindow):
                 opened += 1
         if opened:
             self.status_left.setText(
-                trf("Открыто файлов: {count}", count=opened)
+                trf('Files opened: {count}', count=opened)
             )
 
     def open_path_in_new_tab(self, path, pane=None, show_errors=True):
-        """Открыть текстовый файл или картинку в новой вкладке."""
+        """Open a text file or image in a new tab."""
         path = Path(path)
         pane = pane or self.current_pane()
         if pane not in ("left", "right"):
@@ -3035,7 +3032,7 @@ class DevopsNotepad(QMainWindow):
             if show_errors:
                 self.status_left.setText(
                     trf(
-                        "Не удалось открыть {name}: {error}",
+                        'Failed to open {name}: {error}',
                         name=path.name,
                         error=exc,
                     )
@@ -3043,7 +3040,7 @@ class DevopsNotepad(QMainWindow):
             return None
         if path.suffix.lower() in SCREENSHOT_EXTS:
             note = self.add_tab(
-                title=path.stem or tr("Картинка"),
+                title=path.stem or tr('Image'),
                 content="",
                 language="",
                 pane=pane,
@@ -3054,9 +3051,9 @@ class DevopsNotepad(QMainWindow):
             if show_errors:
                 QMessageBox.warning(
                     self,
-                    tr("Файл слишком большой"),
+                    tr('File too large'),
                     trf(
-                        "{name}: {size:.1f} МБ. Максимум — {limit} МБ.",
+                        '{name}: {size:.1f} MB. Maximum — {limit} MB.',
                         name=path.name,
                         size=size / (1024 * 1024),
                         limit=MAX_IMPORT_BYTES // (1024 * 1024),
@@ -3069,7 +3066,7 @@ class DevopsNotepad(QMainWindow):
             if show_errors:
                 self.status_left.setText(
                     trf(
-                        "Не удалось прочитать {name}: {error}",
+                        'Failed to read {name}: {error}',
                         name=path.name,
                         error=exc,
                     )
@@ -3085,7 +3082,7 @@ class DevopsNotepad(QMainWindow):
             text = raw.decode("utf-8", errors="replace")
         language = language_for_path(path)
         return self.add_tab(
-            title=path.stem or path.name or tr("Файл"),
+            title=path.stem or path.name or tr('File'),
             content=text,
             language=language or "",
             pane=pane,
@@ -3101,20 +3098,19 @@ class DevopsNotepad(QMainWindow):
                 opened += 1
         if opened:
             self.status_left.setText(
-                trf("Открыто файлов: {count}", count=opened)
+                trf('Files opened: {count}', count=opened)
             )
 
     def on_save_as(self):
         note = self.current_note()
         if note is None:
             return
-        safe_title = re.sub(r"[\\/:*?\"<>|]+", "_", note.get("title") or tr("Буфер"))
+        safe_title = re.sub(r"[\\/:*?\"<>|]+", "_", note.get("title") or tr('Buffer'))
         filters = (
-            tr("Текст (*.txt);;Markdown (*.md);;YAML (*.yaml);;JSON (*.json);;"
-            "Все файлы (*)")
+            tr('Text (*.txt);;Markdown (*.md);;YAML (*.yaml);;JSON (*.json);;All files (*)')
         )
         path, selected = QFileDialog.getSaveFileName(
-            self, tr("Сохранить в файл"), safe_title, filters
+            self, tr('Save to file'), safe_title, filters
         )
         if not path:
             return
@@ -3132,39 +3128,39 @@ class DevopsNotepad(QMainWindow):
         except OSError as exc:
             QMessageBox.warning(
                 self,
-                tr("Сохранение"),
-                trf("Не удалось записать файл:\n{error}", error=exc),
+                tr('Saving'),
+                trf('Failed to write file:\n{error}', error=exc),
             )
             return
         self.status_left.setText(
-            trf("Сохранено в {path}", path=path)
+            trf('Saved to {path}', path=path)
         )
 
     def on_shortcuts(self):
         QMessageBox.information(
             self,
-            tr("Горячие клавиши"),
-            tr("<b>Файлы и вкладки</b><br>"
-            "Ctrl+N — новый буфер<br>"
-            "Ctrl+O — открыть файл<br>"
-            "Ctrl+Shift+S — сохранить в файл<br>"
-            "Ctrl+W — закрыть вкладку<br>"
-            "Ctrl+Shift+T — вернуть закрытую вкладку<br>"
-            "Ctrl+PgUp / Ctrl+PgDown — предыдущая / следующая вкладка<br><br>"
-            "<b>Текст</b><br>"
-            "Ctrl+F — поиск, Ctrl+H — замена, F3 / Shift+F3 — далее / ранее<br>"
-            "Ctrl+Shift+V — вставить картинку из буфера<br>"
-            "Ctrl+Alt+C — копировать скриншот<br>"
-            "Ctrl++ / Ctrl+- / Ctrl+0 — размер шрифта<br>"
-            "Ctrl+колесо — изменить шрифт<br>"
-            "F1 — эта справка"),
+            tr('Keyboard shortcuts'),
+            tr('<b>Files and tabs</b><br>'
+               'Ctrl+N — new buffer<br>'
+               'Ctrl+O — open file<br>'
+               'Ctrl+Shift+S — save to file<br>'
+               'Ctrl+W — close tab<br>'
+               'Ctrl+Shift+T — reopen closed tab<br>'
+               'Ctrl+PgUp / Ctrl+PgDown — previous / next tab<br><br>'
+               '<b>Text</b><br>'
+               'Ctrl+F — search, Ctrl+H — replace, F3 / Shift+F3 — next / previous<br>'
+               'Ctrl+Shift+V — paste image from clipboard<br>'
+               'Ctrl+Alt+C — copy screenshot<br>'
+               'Ctrl++ / Ctrl+- / Ctrl+0 — font size<br>'
+               'Ctrl+wheel — change font<br>'
+               'F1 — this help'),
         )
 
     def on_open_config_dir(self):
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(CONFIG_DIR)))
         self.status_left.setText(
-            trf("Открыта папка конфигурации: {path}", path=CONFIG_DIR)
+            trf('Config folder opened: {path}', path=CONFIG_DIR)
         )
 
     def on_donate(self):
@@ -3173,19 +3169,18 @@ class DevopsNotepad(QMainWindow):
     def on_project_site(self):
         QDesktopServices.openUrl(QUrl(PROJECT_URL))
 
-    # ------------------------------------------------------------ язык UI
+    # ------------------------------------------------------------ UI language
 
     def offer_language_on_first_run(self):
-        """Спросить у нового пользователя, подходит ли определённый язык."""
+        """Ask a new user whether the detected language is right."""
         if self._language_offered:
             return
         self._language_offered = True
         answer = QMessageBox.question(
             self,
-            tr("Язык интерфейса"),
+            tr('Interface language'),
             trf(
-                "Мы определили ваш язык по региону: {language}.\n\n"
-                "Оставить этот язык?",
+                'We detected your language from your region: {language}.\n\nKeep this language?',
                 language=language_name(self.language),
             ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -3197,11 +3192,11 @@ class DevopsNotepad(QMainWindow):
             self.choose_language()
 
     def choose_language(self):
-        """Диалог выбора языка; применяется после перезапуска."""
+        """Language picker dialog; applied after a restart."""
         dialog = QDialog(self)
-        dialog.setWindowTitle(tr("Выбор языка"))
+        dialog.setWindowTitle(tr('Choose language'))
         layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel(tr("Выберите язык интерфейса:")))
+        layout.addWidget(QLabel(tr('Choose the interface language:')))
         combo = QComboBox(dialog)
         for code, _native, _english in LANGUAGES:
             combo.addItem(language_label(code), code)
@@ -3218,7 +3213,7 @@ class DevopsNotepad(QMainWindow):
         buttons.rejected.connect(dialog.reject)
         layout.addWidget(buttons)
         if dialog.exec() != QDialog.DialogCode.Accepted:
-            # Язык уже выбран (определён автоматически) — не спрашиваем снова.
+            # The language has already been chosen (detected automatically) — do not ask again.
             self.save_state()
             return
         self.on_language_selected(combo.currentData() or DEFAULT_LANGUAGE)
@@ -3234,10 +3229,9 @@ class DevopsNotepad(QMainWindow):
         self.save_state()
         answer = QMessageBox.question(
             self,
-            tr("Язык интерфейса"),
+            tr('Interface language'),
             tr(
-                "Язык интерфейса изменится после перезапуска.\n\n"
-                "Перезапустить приложение сейчас?"
+                'The interface language will change after a restart.\n\nRestart the app now?'
             ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
@@ -3246,7 +3240,7 @@ class DevopsNotepad(QMainWindow):
             self.restart_application()
 
     def restart_application(self):
-        """Запустить новый экземпляр и закрыть текущий."""
+        """Start a new instance and close the current one."""
         self._closing = True
         self.save_state()
         program = sys.executable
@@ -3257,8 +3251,8 @@ class DevopsNotepad(QMainWindow):
         QApplication.quit()
 
     def on_tab_close_requested(self, index, pane="left"):
-        # Клик по «×» приходит сразу; откладываем закрытие, чтобы двойной
-        # клик по кнопке успел превратиться в переименование.
+        # The «×» click arrives immediately; delay the close so a double
+        # click on the button can turn into a rename.
         if time.monotonic() < self._suppress_close_until:
             return
         note = self.note_for_index(index, pane)
@@ -3280,19 +3274,19 @@ class DevopsNotepad(QMainWindow):
         self._pending_close_note = None
 
     def on_close_current(self):
-        # Явное закрытие (Ctrl+W, меню) — сразу, без задержки.
+        # Explicit close (Ctrl+W, menu) — immediately, without delay.
         self.cancel_pending_tab_close()
         note = self.current_note()
         if note is not None:
             self.close_tab(note)
 
     def _remember_closed(self, note):
-        """Запомнить закрытую вкладку для Ctrl+Shift+T."""
+        """Remember a closed tab for Ctrl+Shift+T."""
         if note is None:
             return
         self._closed_notes.append(
             {
-                "title": note.get("title") or tr("Буфер"),
+                "title": note.get("title") or tr('Buffer'),
                 "content": note["editor"].toPlainText(),
                 "language": note.get("language") or "",
                 "language_locked": bool(note.get("language_locked")),
@@ -3314,14 +3308,14 @@ class DevopsNotepad(QMainWindow):
 
     def reopen_closed_tab(self):
         if not self._closed_notes:
-            self.status_left.setText(tr("Нет закрытых вкладок для восстановления"))
+            self.status_left.setText(tr('No closed tabs to restore'))
             return
         data = self._closed_notes.pop()
         pane = data.get("pane", "left")
         if pane == "right" and not self.pane_widget("right").isVisible():
             pane = "left"
         note = self.add_tab(
-            title=data.get("title") or tr("Буфер"),
+            title=data.get("title") or tr('Buffer'),
             content=data.get("content", ""),
             language=data.get("language") or "",
             color=data.get("color") or None,
@@ -3342,7 +3336,7 @@ class DevopsNotepad(QMainWindow):
                 preview.show()
                 self.refresh_preview(note)
             self.status_left.setText(
-            trf("Восстановлена вкладка «{title}»", title=note["title"])
+            trf('Restored tab “{title}”', title=note["title"])
         )
         self._sync_reopen_action()
         self.schedule_save()
@@ -3362,7 +3356,7 @@ class DevopsNotepad(QMainWindow):
         pane = note.get("pane", "left")
         pane_widget = self.pane_widget(pane)
         if len(self.tabs) == 1:
-            # Окно должно оставаться с рабочим буфером даже после Ctrl+W.
+            # The window must keep a working buffer even after Ctrl+W.
             if note["editor"].toPlainText().strip():
                 self._remember_closed(note)
             note["editor"].blockSignals(True)
@@ -3370,7 +3364,7 @@ class DevopsNotepad(QMainWindow):
                 note["editor"].setPlainText("")
             finally:
                 note["editor"].blockSignals(False)
-            note["title"] = tr("Буфер 1")
+            note["title"] = tr('Buffer 1')
             note["language"] = ""
             note["language_locked"] = False
             note["screenshots"] = []
@@ -3392,8 +3386,8 @@ class DevopsNotepad(QMainWindow):
             return
 
         self._remember_closed(note)
-        # Файл скриншота может использоваться другой вкладкой — удаляем
-        # только осиротевшие ссылки, иначе картинка останется на диске.
+        # The screenshot file may be used by another tab — delete only
+        # orphaned references, otherwise the image stays on disk.
         for stored in note.get("screenshots", []):
             self.delete_unreferenced_screenshot(stored, exclude_note=note)
         index = pane_widget.indexOf(note["splitter"])
@@ -3416,9 +3410,9 @@ class DevopsNotepad(QMainWindow):
             self.rename_tab_note(note)
 
     def rename_tab_note(self, note):
-        """Переключиться на вкладку и дать переименовать её название."""
+        """Switch to a tab and let the user rename it."""
         self.cancel_pending_tab_close()
-        # Следующий release по «×» после двойного клика не должен закрывать.
+        # The next release after a double click on «×» must not close it.
         self._suppress_close_until = time.monotonic() + 0.6
         pane = note.get("pane", "left")
         pane_widget = self.pane_widget(pane)
@@ -3440,11 +3434,11 @@ class DevopsNotepad(QMainWindow):
         if note is None:
             return
         menu = QMenu(self)
-        rename = menu.addAction(tr("Переименовать"))
-        color = menu.addAction(tr("Цвет вкладки…"))
-        move = menu.addAction(tr("Переместить в другую панель"))
+        rename = menu.addAction(tr('Rename'))
+        color = menu.addAction(tr('Tab color…'))
+        move = menu.addAction(tr('Move to other pane'))
         menu.addSeparator()
-        close = menu.addAction(tr("Закрыть вкладку"))
+        close = menu.addAction(tr('Close tab'))
         chosen = menu.exec(bar.mapToGlobal(position))
         if chosen == move:
             self.active_pane = pane
@@ -3465,14 +3459,14 @@ class DevopsNotepad(QMainWindow):
 
     def change_tab_color(self, note):
         initial = QColor(note.get("color") or "#4a90e2")
-        color = QColorDialog.getColor(initial, self, tr("Цвет вкладки"))
+        color = QColorDialog.getColor(initial, self, tr('Tab color'))
         if color.isValid():
             note["color"] = color.name()
             self.refresh_tab_colors()
             note["dirty"] = True
             self.schedule_save()
 
-    # ------------------------------------------------------- скриншоты
+    # ------------------------------------------------------- screenshots
 
     def current_screenshots(self, note=None):
         if note is None:
@@ -3505,7 +3499,7 @@ class DevopsNotepad(QMainWindow):
             next_btn.setEnabled(many)
         if not screenshots:
             label.clear()
-            label.setText(tr("Нет скриншота"))
+            label.setText(tr('No screenshot'))
             label.setToolTip("")
             note["image_cache_key"] = None
             note["image_cache_pixmap"] = None
@@ -3531,7 +3525,7 @@ class DevopsNotepad(QMainWindow):
             if loaded.isNull():
                 label.clear()
                 label.setText(
-                    trf("Не удалось открыть:\n{path}", path=stored)
+                    trf('Failed to open:\n{path}', path=stored)
                 )
                 label.setToolTip(str(path))
                 note["image_cache_key"] = None
@@ -3539,7 +3533,7 @@ class DevopsNotepad(QMainWindow):
                 if counter is not None:
                     counter.setText(
                 trf(
-                    "Скриншот {index}/{total}",
+                    'Screenshot {index}/{total}',
                     index=index + 1,
                     total=len(screenshots),
                 )
@@ -3563,7 +3557,7 @@ class DevopsNotepad(QMainWindow):
         if counter is not None:
             counter.setText(
                 trf(
-                    "Скриншот {index}/{total}",
+                    'Screenshot {index}/{total}',
                     index=index + 1,
                     total=len(screenshots),
                 )
@@ -3582,7 +3576,7 @@ class DevopsNotepad(QMainWindow):
             return path.resolve().as_posix()
 
     def delete_unreferenced_screenshot(self, stored, exclude_note=None):
-        """Удалить файл скриншота, если на него больше никто не ссылается."""
+        """Delete a screenshot file if nothing references it any more."""
         if not stored:
             return
         for note in self.tabs:
@@ -3597,7 +3591,7 @@ class DevopsNotepad(QMainWindow):
             pass
 
     def cleanup_orphan_screenshots(self):
-        """Удалить старые файлы скриншотов, на которые нет ссылок."""
+        """Delete old screenshot files that nothing references."""
         try:
             SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
         except OSError:
@@ -3625,13 +3619,13 @@ class DevopsNotepad(QMainWindow):
                 pass
 
     def add_screenshot_path(self, note, source):
-        """Скопировать картинку в папку screenshots и добавить ссылку в заметку."""
+        """Copy an image into the screenshots folder and add a link to the note."""
         if note is None:
             return False
         source = Path(source)
         if not source.exists():
             self.status_left.setText(
-                trf("Файл не найден: {path}", path=source)
+                trf('File not found: {path}', path=source)
             )
             return False
         ext = source.suffix.lower()
@@ -3642,7 +3636,7 @@ class DevopsNotepad(QMainWindow):
             shutil.copy2(source, dest)
         except OSError as exc:
             self.status_left.setText(
-                trf("Не удалось добавить скриншот: {error}", error=exc)
+                trf('Failed to add screenshot: {error}', error=exc)
             )
             return False
         note.setdefault("screenshots", []).append(
@@ -3656,19 +3650,19 @@ class DevopsNotepad(QMainWindow):
         self.schedule_save()
         self.status_left.setText(
             trf(
-                "Скриншот добавлен: {count} шт.",
+                'Screenshot added: {count}',
                 count=len(note["screenshots"]),
             )
         )
         return True
 
     def add_screenshot_image(self, note, image):
-        """Сохранить QImage как PNG в screenshots и добавить ссылку в заметку."""
+        """Save a QImage as PNG in screenshots and add a link to the note."""
         if note is None or image is None or image.isNull():
             return False
         dest = self.screenshot_dir() / (uuid.uuid4().hex + ".png")
         if not image.save(str(dest), "PNG"):
-            self.status_left.setText(tr("Не удалось сохранить скриншот на диск"))
+            self.status_left.setText(tr('Failed to save the screenshot to disk'))
             return False
         note.setdefault("screenshots", []).append(
             self.relative_screenshot_path(dest)
@@ -3681,7 +3675,7 @@ class DevopsNotepad(QMainWindow):
         self.schedule_save()
         self.status_left.setText(
             trf(
-                "Скриншот добавлен: {count} шт.",
+                'Screenshot added: {count}',
                 count=len(note["screenshots"]),
             )
         )
@@ -3693,15 +3687,15 @@ class DevopsNotepad(QMainWindow):
             return
         path, _filter = QFileDialog.getOpenFileName(
             self,
-            tr("Выбрать скриншот"),
+            tr('Choose screenshot'),
             "",
-            tr("Изображения (*.png *.jpg *.jpeg *.bmp *.gif *.webp);;Все файлы (*)"),
+            tr('Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp);;All files (*)'),
         )
         if path:
             self.add_screenshot_path(note, path)
 
     def screenshot_image(self, note=None):
-        """Загрузить текущий скриншот заметки как QImage (или None)."""
+        """Load the note's current screenshot as a QImage (or None)."""
         if note is None:
             note = self.current_note()
         if note is None:
@@ -3715,7 +3709,7 @@ class DevopsNotepad(QMainWindow):
         return None if image.isNull() else image
 
     def copy_screenshot(self, note=None):
-        """Положить текущий скриншот заметки в буфер обмена как картинку."""
+        """Put the note's current screenshot on the clipboard as an image."""
         if note is None:
             note = self.current_note()
         if note is None:
@@ -3724,8 +3718,8 @@ class DevopsNotepad(QMainWindow):
         if not screenshots:
             QMessageBox.information(
                 self,
-                tr("Скриншот"),
-                tr("У этой вкладки нет скриншота. Сначала вставьте или добавьте его."),
+                tr('Screenshot'),
+                tr('This tab has no screenshot. Paste or add one first.'),
             )
             return False
         index = note.get("screenshot_index", 0) % len(screenshots)
@@ -3734,26 +3728,26 @@ class DevopsNotepad(QMainWindow):
         if image is None:
             QMessageBox.warning(
                 self,
-                tr("Скриншот"),
-                trf("Не удалось открыть изображение:\n{path}", path=path),
+                tr('Screenshot'),
+                trf('Failed to open image:\n{path}', path=path),
             )
             return False
         clipboard = QApplication.clipboard()
         mime = QMimeData()
-        # Явный PNG нужен сторонним программам: Qt-формат
-        # application/x-qt-image понимают только приложения на Qt.
+        # Explicit PNG is needed for third-party programs: the Qt format
+        # application/x-qt-image is understood only by Qt applications.
         buffer = QBuffer()
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
         if image.save(buffer, "PNG"):
             mime.setData("image/png", buffer.data())
         buffer.close()
         mime.setImageData(image)
-        # Ссылка на файл помогает программам, которые вставляют картинку
-        # как файл, а не как растровое изображение.
+        # A file reference helps programs that paste an image
+        # as a file rather than as a bitmap.
         mime.setUrls([QUrl.fromLocalFile(str(path))])
         clipboard.setMimeData(mime)
         self.status_left.setText(
-            tr("Скриншот скопирован в буфер обмена — вставьте его в другую программу")
+            tr('Screenshot copied to the clipboard — paste it into another app')
         )
         return True
 
@@ -3763,24 +3757,24 @@ class DevopsNotepad(QMainWindow):
             return
         has_shots = bool(note.get("screenshots"))
         menu = QMenu(self)
-        copy_action = menu.addAction(tr("Копировать скриншот"))
+        copy_action = menu.addAction(tr('Copy screenshot'))
         copy_action.setEnabled(has_shots)
         copy_action.triggered.connect(lambda: self.copy_screenshot(note))
         menu.addSeparator()
-        next_action = menu.addAction(tr("Следующий скриншот"))
+        next_action = menu.addAction(tr('Next screenshot'))
         next_action.setEnabled(has_shots)
         next_action.triggered.connect(lambda: self.on_next_screenshot(1, note))
-        prev_action = menu.addAction(tr("Предыдущий скриншот"))
+        prev_action = menu.addAction(tr('Previous screenshot'))
         prev_action.setEnabled(has_shots)
         prev_action.triggered.connect(lambda: self.on_next_screenshot(-1, note))
-        remove_action = menu.addAction(tr("Убрать скриншот"))
+        remove_action = menu.addAction(tr('Remove screenshot'))
         remove_action.setEnabled(has_shots)
         remove_action.triggered.connect(lambda _=False, n=note: self.on_remove_screenshot(n))
         menu.addSeparator()
-        group_action = menu.addAction(tr("Очистить скриншоты группой…"))
+        group_action = menu.addAction(tr('Clear screenshots in bulk…'))
         group_action.setEnabled(has_shots)
         group_action.triggered.connect(lambda _=False, n=note: self.on_remove_screenshot_group(n))
-        clear_action = menu.addAction(tr("Очистить все скриншоты…"))
+        clear_action = menu.addAction(tr('Clear all screenshots…'))
         clear_action.setEnabled(has_shots)
         clear_action.triggered.connect(lambda _=False, n=note: self.on_clear_screenshots(n))
         menu.exec(pane.mapToGlobal(position))
@@ -3793,24 +3787,24 @@ class DevopsNotepad(QMainWindow):
         image = clipboard.image()
         if image.isNull():
             QMessageBox.information(
-                self, tr("Скриншот"), tr("В буфере обмена нет изображения.")
+                self, tr('Screenshot'), tr('The clipboard contains no image.')
             )
             return
         self.add_screenshot_image(note, image)
 
     def on_capture_screenshot(self):
-        """Захватить текущее окно и сохранить как скриншот заметки."""
+        """Capture the current window and save it as the note's screenshot."""
         note = self.current_note()
         if note is None:
             return
         screen = self.screen()
         if screen is None:
-            QMessageBox.warning(self, tr("Скриншот"), tr("Не удалось определить экран."))
+            QMessageBox.warning(self, tr('Screenshot'), tr('Could not detect the screen.'))
             return
-        # Скрываем окно на мгновение нельзя без сложной синхронизации; захватываем как есть.
+        # Hiding the window for a moment is not possible without complex synchronisation; capture as is.
         pixmap = screen.grabWindow(self.winId())
         if pixmap.isNull():
-            QMessageBox.warning(self, tr("Скриншот"), tr("Не удалось сделать скриншот."))
+            QMessageBox.warning(self, tr('Screenshot'), tr('Failed to take a screenshot.'))
             return
         self.add_screenshot_image(note, pixmap.toImage())
 
@@ -3821,7 +3815,7 @@ class DevopsNotepad(QMainWindow):
             return
         index = note.get("screenshot_index", 0) % len(note["screenshots"])
         removed = note["screenshots"].pop(index)
-        # Файл удаляем, только если на него больше нет ссылок в других вкладках.
+        # Delete the file only if no other tab references it any more.
         self.delete_unreferenced_screenshot(removed, exclude_note=note)
         note["screenshot_index"] = max(0, index - 1)
         note["dirty"] = True
@@ -3829,12 +3823,12 @@ class DevopsNotepad(QMainWindow):
         self.schedule_save()
 
     def remove_screenshots(self, note, targets):
-        """Убрать группу скриншотов из заметки за одно действие.
+        """Remove a group of screenshots from a note in one action.
 
-        `targets` — итерируемый набор сохранённых ссылок (путей) на скриншоты;
-        можно передать одну строку. Удаляются все вхождения этих ссылок.
-        Файл удаляется с диска, только если на него больше никто не ссылается.
-        Возвращает число уникальных убранных скриншотов.
+        `targets` is an iterable of saved screenshot references (paths);
+        a single string may be passed. All occurrences of those references are removed.
+        The file is deleted from disk only if nothing references it any more.
+        Returns the number of unique screenshots removed.
         """
         if note is None:
             return 0
@@ -3851,7 +3845,7 @@ class DevopsNotepad(QMainWindow):
         if not removed:
             return 0
         note["screenshots"] = [stored for stored in screenshots if stored not in targets]
-        # Файл удаляем, только если на него больше нет ссылок ни в одной вкладке.
+        # Delete the file only if no tab references it any more.
         for stored in dict.fromkeys(removed):
             self.delete_unreferenced_screenshot(stored, exclude_note=note)
         if note["screenshots"]:
@@ -3865,12 +3859,12 @@ class DevopsNotepad(QMainWindow):
         self.schedule_save()
         count = len(dict.fromkeys(removed))
         self.status_left.setText(
-            trf("Убрано скриншотов: {count} шт.", count=count)
+            trf('Screenshots removed: {count}', count=count)
         )
         return count
 
     def on_remove_screenshot_group(self, note=None):
-        """Открыть выбор группы скриншотов и убрать отмеченные."""
+        """Open the screenshot group picker and remove the selected ones."""
         if note is None:
             note = self.current_note()
         if note is None:
@@ -3880,13 +3874,12 @@ class DevopsNotepad(QMainWindow):
             return 0
 
         dialog = QDialog(self)
-        dialog.setWindowTitle(tr("Очистить скриншоты группой"))
+        dialog.setWindowTitle(tr('Clear screenshots in bulk'))
         dialog.setModal(True)
         layout = QVBoxLayout(dialog)
 
         hint = QLabel(
-            tr("Отметьте скриншоты, которые нужно убрать. "
-            "Файлы, на которые больше никто не ссылается, будут удалены."),
+            tr('Select the screenshots to remove. Files no longer referenced anywhere will be deleted.'),
             dialog,
         )
         hint.setWordWrap(True)
@@ -3907,10 +3900,10 @@ class DevopsNotepad(QMainWindow):
                 list_widget.item(row).setCheckState(state)
 
         select_row = QHBoxLayout()
-        select_all_btn = QPushButton(tr("Выбрать все"), dialog)
+        select_all_btn = QPushButton(tr('Select all'), dialog)
         select_all_btn.clicked.connect(lambda _=False: set_all_checked(True))
         select_row.addWidget(select_all_btn)
-        clear_selection_btn = QPushButton(tr("Снять выделение"), dialog)
+        clear_selection_btn = QPushButton(tr('Deselect all'), dialog)
         clear_selection_btn.clicked.connect(lambda _=False: set_all_checked(False))
         select_row.addWidget(clear_selection_btn)
         select_row.addStretch(1)
@@ -3918,10 +3911,10 @@ class DevopsNotepad(QMainWindow):
 
         button_row = QHBoxLayout()
         button_row.addStretch(1)
-        ok_btn = QPushButton(tr("Очистить"), dialog)
+        ok_btn = QPushButton(tr('Clear'), dialog)
         ok_btn.clicked.connect(dialog.accept)
         button_row.addWidget(ok_btn)
-        cancel_btn = QPushButton(tr("Отмена"), dialog)
+        cancel_btn = QPushButton(tr('Cancel'), dialog)
         cancel_btn.clicked.connect(dialog.reject)
         button_row.addWidget(cancel_btn)
         layout.addLayout(button_row)
@@ -3940,7 +3933,7 @@ class DevopsNotepad(QMainWindow):
         return self.remove_screenshots(note, targets)
 
     def on_clear_screenshots(self, note=None, confirm=True):
-        """Очистить все скриншоты заметки одной групповой операцией."""
+        """Clear all screenshots in the note in one group operation."""
         if note is None:
             note = self.current_note()
         if note is None:
@@ -3951,11 +3944,10 @@ class DevopsNotepad(QMainWindow):
         if confirm:
             answer = QMessageBox.question(
                 self,
-                tr("Очистить все скриншоты"),
+                tr('Clear all screenshots'),
                 trf(
-                    "Убрать все скриншоты ({count} шт.) из этой вкладки? "
-                    "Файлы, на которые больше никто не ссылается, "
-                    "будут удалены.",
+                    'Remove all screenshots ({count}) from this tab? '
+                    'Files no longer referenced anywhere will be deleted.',
                     count=len(screenshots),
                 ),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -3966,7 +3958,7 @@ class DevopsNotepad(QMainWindow):
         return self.remove_screenshots(note, screenshots)
 
     def screenshot_display_name(self, stored):
-        """Короткое имя скриншота для списков."""
+        """Short screenshot name for lists."""
         path = self.resolve_screenshot_path(stored)
         return path.name or str(stored)
 
@@ -4011,7 +4003,7 @@ class DevopsNotepad(QMainWindow):
         self.set_show_image(self.current_note(), checked)
 
     def _move_note_page(self, note, target_pane, index=None):
-        """Переместить страницу вкладки между панелями без побочных эффектов."""
+        """Move a tab's page between panes without side effects."""
         source_pane = note.get("pane", "left")
         source = self.pane_widget(source_pane)
         target = self.pane_widget(target_pane)
@@ -4024,18 +4016,18 @@ class DevopsNotepad(QMainWindow):
         index = max(0, min(int(index), target.count()))
         target.insertTab(index, page, note["title"])
         target.setTabToolTip(
-            index, tr("Правая кнопка — цвет вкладки, двойной клик — переименовать")
+            index, tr('Right-click — tab color, double-click — rename')
         )
         note["pane"] = target_pane
         self.install_close_button_filter(note)
         return index
 
     def merge_right_pane_into_left(self):
-        """Перенести вкладки правой панели в левую, чтобы они не пропадали.
+        """Move the right pane's tabs into the left one so they are not lost.
 
-        Вызывается при выключении режима «Два буфера рядом»: скрытая
-        панель не должна уносить с собой буферы — они остаются доступны
-        для редактирования в основной панели.
+        Called when the «Two buffers side by side» mode is turned off: the hidden
+        pane must not take its buffers with it — they stay available
+        for editing in the main pane.
         """
         right = self.pane_widget("right")
         left = self.pane_widget("left")
@@ -4047,7 +4039,7 @@ class DevopsNotepad(QMainWindow):
         if not right_notes:
             return
         active_note = self.current_note() if self.active_pane == "right" else None
-        # Запоминаем состав правой панели, чтобы вернуть его при включении.
+        # Remember the right pane's contents so they can be restored when enabled.
         right_current = self.note_for_index(right.currentIndex(), "right")
         self._split_hidden_ids = [note["id"] for note in right_notes]
         self._split_hidden_active_id = (
@@ -4070,7 +4062,7 @@ class DevopsNotepad(QMainWindow):
         self.on_tab_changed(left.currentIndex(), "left")
 
     def restore_right_pane_from_hidden(self):
-        """Вернуть в правую панель буферы, которые были в ней до скрытия."""
+        """Return to the right pane the buffers it held before being hidden."""
         hidden_ids = list(self._split_hidden_ids)
         active_id = self._split_hidden_active_id
         self._split_hidden_ids = []
@@ -4100,8 +4092,8 @@ class DevopsNotepad(QMainWindow):
         active_note = next(
             (note for note in self.tabs if note["id"] == active_id), None
         )
-        # Фокус возвращаем в правую панель, если пользователь смотрел на
-        # буфер, который теперь вернулся туда (или на активный до скрытия).
+        # Return focus to the right pane if the user was looking at
+        # a buffer that has now returned there (or at the one active before hiding).
         focus_note = None
         if current_before is not None and current_before.get("pane") == "right":
             focus_note = current_before
@@ -4122,9 +4114,9 @@ class DevopsNotepad(QMainWindow):
 
     def set_split_view(self, visible, save=True):
         visible = bool(visible)
-        # Сначала фиксируем состояние: иначе on_tab_changed во время
-        # переноса вкладок вернёт галочку «Два буфера рядом» обратно и
-        # создаст лишний буфер в правой панели.
+        # Capture the state first: otherwise on_tab_changed during
+        # tab moves turns the "Two buffers side by side" check back on and
+        # creates an extra buffer in the right pane.
         self.split_view = visible
         if not visible:
             self.merge_right_pane_into_left()
@@ -4135,7 +4127,7 @@ class DevopsNotepad(QMainWindow):
                 if self.pane_widget("right").count() == 0:
                     self.add_tab(
                         title=trf(
-                            "Буфер {number}", number=len(self.tabs) + 1
+                            'Buffer {number}', number=len(self.tabs) + 1
                         ),
                         content="",
                         language="",
@@ -4159,7 +4151,7 @@ class DevopsNotepad(QMainWindow):
         index = self._move_note_page(note, target_pane, index)
         target = self.pane_widget(target_pane)
         if target_pane == "right":
-            # Вкладку вернули в правую панель вручную — из списка скрытых убираем.
+            # The tab was moved back to the right pane manually — remove it from the hidden list.
             if note["id"] in self._split_hidden_ids:
                 self._split_hidden_ids.remove(note["id"])
             if self._split_hidden_active_id == note["id"]:
@@ -4183,7 +4175,7 @@ class DevopsNotepad(QMainWindow):
         self.move_note_to_pane(note, target_pane)
 
     def on_tab_dropped(self, note_id, target_pane, index):
-        """Перетаскивание вкладки: перенос между панелями или смена порядка."""
+        """Tab drag and drop: move between panes or reorder."""
         note = next((n for n in self.tabs if n["id"] == note_id), None)
         if note is None:
             return
@@ -4203,7 +4195,7 @@ class DevopsNotepad(QMainWindow):
         self.move_note_to_pane(note, target_pane, index)
 
     def eventFilter(self, obj, event):
-        """Приём перетаскиваемой вкладки в текст, предпросмотр или панель."""
+        """Accept a dragged tab in the text, preview or pane."""
         if (
             event.type() == QEvent.Type.KeyPress
             and event.key() == Qt.Key.Key_Escape
@@ -4279,7 +4271,7 @@ class DevopsNotepad(QMainWindow):
     # ------------------------------------------------------- markdown UI
 
     def ensure_preview(self, note):
-        """Создать QTextBrowser при первом включении предпросмотра."""
+        """Create the QTextBrowser the first time the preview is enabled."""
         if note.get("preview") is not None:
             return note["preview"]
         palette = editor_palette(self.dark)
@@ -4337,16 +4329,16 @@ class DevopsNotepad(QMainWindow):
             total = max(self.tabs_widget.width(), 640)
             note["splitter"].setSizes([total // 2, total // 2])
             self.refresh_preview(note)
-            self.status_left.setText(tr("Предпросмотр Markdown включён"))
+            self.status_left.setText(tr('Markdown preview on'))
         else:
             if note.get("preview") is not None:
                 note["preview"].hide()
-            self.status_left.setText(tr("Предпросмотр Markdown выключен"))
+            self.status_left.setText(tr('Markdown preview off'))
         note["dirty"] = True
         self.schedule_save()
 
     def md_insert(self, before, after=None, placeholder=""):
-        """Обернуть выделение или вставить пару маркеров Markdown."""
+        """Wrap the selection or insert a pair of Markdown markers."""
         editor = self.current_editor()
         if editor is None:
             return
@@ -4367,7 +4359,7 @@ class DevopsNotepad(QMainWindow):
         editor.setFocus()
 
     def md_prefix_lines(self, prefix):
-        """Добавить префикс к каждой выделенной строке (или к текущей)."""
+        """Add a prefix to every selected line (or to the current one)."""
         editor = self.current_editor()
         if editor is None:
             return
@@ -4393,14 +4385,14 @@ class DevopsNotepad(QMainWindow):
         editor.setTextCursor(cursor)
         editor.setFocus()
 
-    # --------------------------------------------------------- обработчики
+    # --------------------------------------------------------- handlers
 
     def on_editor_changed(self, note):
         note["dirty"] = True
         if self.search_panel.isVisible():
             self.schedule_search()
         if note is self.current_note():
-            self.status_left.setText(tr("Есть несохранённые изменения…"))
+            self.status_left.setText(tr('Unsaved changes…'))
             self.update_counts(note)
             self.update_window_title()
         self.schedule_save()
@@ -4414,7 +4406,7 @@ class DevopsNotepad(QMainWindow):
         words = len(text.split())
         self.status_right.setText(
             trf(
-                "Строк: {lines}    Слов: {words}    Символов: {chars}",
+                'Lines: {lines}    Words: {words}    Characters: {chars}',
                 lines=lines,
                 words=words,
                 chars=len(text),
@@ -4437,8 +4429,7 @@ class DevopsNotepad(QMainWindow):
             if note is self.current_note():
                 self.status_left.setText(
                     trf(
-                        "Язык определён: {language} "
-                        "(выбрать вручную — список «Язык»)",
+                        'Language detected: {language} (choose manually — “Language” list)',
                         language=detected,
                     )
                 )
@@ -4455,7 +4446,7 @@ class DevopsNotepad(QMainWindow):
         note["language_locked"] = True
         note["detect_timer"].stop()
         note["dirty"] = True
-        self.status_left.setText(tr("Язык выбран вручную — автоопределение отключено"))
+        self.status_left.setText(tr('Language selected manually — auto-detection disabled'))
         self.schedule_save()
 
     def on_detect_language(self):
@@ -4470,17 +4461,17 @@ class DevopsNotepad(QMainWindow):
             note["dirty"] = True
             self.schedule_save()
             self.status_left.setText(
-                trf("Язык определён: {language}", language=detected)
+                trf('Language detected: {language}', language=detected)
             )
         else:
-            self.status_left.setText(tr("Язык определить не удалось"))
+            self.status_left.setText(tr('Could not detect the language'))
 
     def copy_all(self):
         editor = self.current_editor()
         if editor is None:
             return
         QApplication.clipboard().setText(editor.toPlainText())
-        self.status_left.setText(tr("Текст вкладки скопирован в буфер обмена"))
+        self.status_left.setText(tr('Tab text copied to the clipboard'))
 
     def on_keep_above_toggled(self, checked):
         was_visible = self.isVisible()
@@ -4488,7 +4479,7 @@ class DevopsNotepad(QMainWindow):
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, bool(checked))
         self.setGeometry(geometry)
         if was_visible:
-            # setWindowFlag скрывает окно — возвращаем его на экран.
+            # setWindowFlag hides the window — bring it back on screen.
             self.show()
             self.raise_()
         self.schedule_save()
@@ -4498,19 +4489,19 @@ class DevopsNotepad(QMainWindow):
             self,
             APP_NAME,
             trf(
-                "<b>{app}</b> {version}<br><br>"
-                "Кроссплатформенный блокнот с вкладками для DevOps.<br>"
-                "Подсветка синтаксиса, темы, автосохранение, "
-                "предпросмотр и форматирование Markdown.<br><br>"
-                "Конфигурация: <code>{config}</code><br><br>"
-                "Linux · Windows · macOS",
+                '<b>{app}</b> {version}<br><br>'
+                'Cross-platform tabbed notepad for DevOps.<br>'
+                'Syntax highlighting, themes, autosave, Markdown preview and formatting.'
+                '<br><br>'
+                'Configuration: <code>{config}</code><br><br>'
+                'Linux · Windows · macOS',
                 app=APP_NAME,
                 version=APP_VERSION,
                 config=DATA_FILE,
             ),
         )
 
-    # ------------------------------------------------------- окно
+    # ------------------------------------------------------- window
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -4529,11 +4520,11 @@ class DevopsNotepad(QMainWindow):
         event.accept()
 
 
-# ------------------------------------------------------------ определение языка
+# ------------------------------------------------------------ language detection
 
 
 def detect_language(text):
-    """Автоматическое определение языка по содержимому текста."""
+    """Automatic language detection from the text content."""
     if not text or not text.strip():
         return None
 
@@ -4591,7 +4582,7 @@ def detect_language(text):
     if any(keyword in upper for keyword in sql_kw):
         return "sql"
 
-    # YAML — пары key: value (проверяем до markdown, т.к. списки пересекаются)
+    # YAML — key: value pairs (checked before markdown, as lists overlap)
     yaml_lines = [
         line
         for line in stripped.split("\n")[:30]
@@ -4604,7 +4595,7 @@ def detect_language(text):
     if len(yaml_lines) >= 2:
         return "yaml"
 
-    # TOML — [section] с точечными ключами или массивами
+    # TOML — [section] with dotted keys or arrays
     toml_lines = [
         line
         for line in stripped.split("\n")
@@ -4619,7 +4610,7 @@ def detect_language(text):
     if toml_lines and toml_specific:
         return "toml"
 
-    # INI — [section] + key=value (простые пары без массивов)
+    # INI — [section] + key=value (simple pairs without arrays)
     ini_sections = [
         line
         for line in stripped.split("\n")
@@ -4643,14 +4634,14 @@ def detect_language(text):
     return None
 
 
-# ------------------------------------------------------------------- запуск
+# ------------------------------------------------------------------- startup
 
 
 _CHECK_LOG_PATH = os.environ.get("ANDROM_CHECK_LOG")
 
 
 def _check_mark(msg):
-    """Маркер прогресса для self-check (для CI: пишется в файл по env)."""
+    """Progress marker for self-check (for CI: written to a file via env)."""
     if _CHECK_LOG_PATH:
         try:
             with open(_CHECK_LOG_PATH, "a", encoding="utf-8") as fh:
@@ -4664,18 +4655,18 @@ _check_mark("MARK module_ready")
 
 
 def run_self_check():
-    """Проверить, что в собранном бинарнике есть нужные зависимости.
+    """Check that the built binary contains the required dependencies.
 
-    Self-check является advisory-шагом: проблемы (включая неудачу headless
-    Qt-пробы на конкретной платформе) только печатаются, но НИКОГДА не должны
-    влиять на exit code — иначе сборка в CI ломается на платформах, где headless
-    проверка Qt валидируется иначе (см. проблемы с Windows self-check).
+    Self-check is an advisory step: problems (including a failed headless
+    Qt probe on a particular platform) are only printed and must NEVER
+    affect the exit code — otherwise CI builds break on platforms where the
+    headless Qt check is validated differently (see the Windows self-check issues).
     """
     problems = []
     if not HAS_PYGMENTS:
         problems.append("Pygments")
     elif lexer_for_language("yaml") is None:
-        problems.append(tr("лексер YAML"))
+        problems.append(tr('YAML lexer'))
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     try:
@@ -4687,12 +4678,12 @@ def run_self_check():
 
     lines = [
         f"{APP_NAME} {APP_VERSION}",
-        trf("Конфигурация: {path}", path=DATA_FILE),
+        trf('Configuration: {path}', path=DATA_FILE),
     ]
     lines.append(
-        tr("Не хватает: ") + ", ".join(problems)
+        tr('Missing: ') + ", ".join(problems)
         if problems
-        else tr("Проверка зависимостей: ok")
+        else tr('Dependency check: ok')
     )
     for line in lines:
         sys.stdout.write(str(line) + "\n")
@@ -4712,7 +4703,7 @@ def run_self_check():
 
 
 def saved_state_language():
-    """Язык, сохранённый в notes.json; None означает первый запуск."""
+    """Language stored in notes.json; None means first launch."""
     if not DATA_FILE.exists():
         return None
     try:
@@ -4728,7 +4719,7 @@ def saved_state_language():
 
 
 def install_qt_translations(app):
-    """Локализовать стандартные кнопки и диалоги Qt под выбранный язык."""
+    """Localise standard Qt buttons and dialogs for the selected language."""
     code = get_language()
     if code == "en":
         return
@@ -4740,7 +4731,7 @@ def install_qt_translations(app):
     for name in names:
         if translator.load(name, path):
             app.installTranslator(translator)
-            # Ссылка нужна, чтобы Qt не удалил переводчик раньше времени.
+            # The reference is needed so Qt does not delete the translator too early.
             app._bufferly_translator = translator
             return
 
@@ -4772,16 +4763,18 @@ def main():
         QMessageBox.information(
             None,
             APP_NAME,
-            tr("Приложение уже запущено.\n\n"
-            "Два окна одновременно перезаписывали бы файл заметок, "
-            "поэтому второй экземпляр не открывается."),
+            tr(
+                'The app is already running.\n\n'
+                'Two windows would overwrite the notes file at the same time, '
+                'so the second instance will not open.'
+            ),
         )
         return
 
     window = DevopsNotepad()
     window.show()
     if saved_language is None:
-        # Первый запуск: язык уже определён по локали, спрашиваем подтверждение.
+        # First launch: the language was detected from the locale, ask for confirmation.
         QTimer.singleShot(0, window.offer_language_on_first_run)
     try:
         sys.exit(app.exec())

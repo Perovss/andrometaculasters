@@ -3,16 +3,16 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 
-# Виртуальные окружения
+# Virtual environments
 .venv/
 venv/
 .build-venv/
 
-# Сборка бинарников
+# Binary builds
 build/
 dist/
 assets/icon.icns
 
-# Временные файлы
+# Temporary files
 *.tmp
 *.bak

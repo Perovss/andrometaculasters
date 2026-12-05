@@ -1,11 +1,11 @@
-# Установка Bufferly в Windows.
+# Install Bufferly on Windows.
 #
-# Ключи:
-#   -Autostart   запускать вместе с сессией (ярлык в папке «Автозагрузка»)
-#   -NoDeps      не устанавливать Python-зависимости
-#   -Help        показать эту справку
+# Options:
+#   -Autostart   start with the session (shortcut in the "Startup" folder)
+#   -NoDeps      do not install Python dependencies
+#   -Help        show this help
 #
-# Запуск из PowerShell:
+# Run from PowerShell:
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 param(
@@ -29,7 +29,7 @@ $dataDir = Join-Path $env:LOCALAPPDATA "Bufferly"
 $venvDir = Join-Path $dataDir "venv"
 $binDir = Join-Path $env:LOCALAPPDATA "Programs\Bufferly"
 
-Write-Host "Каталог данных: $dataDir"
+Write-Host "Data directory: $dataDir"
 New-Item -ItemType Directory -Force -Path $dataDir, $binDir | Out-Null
 
 # --- Python ---------------------------------------------------------------
@@ -42,22 +42,22 @@ if (Get-Command py -ErrorAction SilentlyContinue) {
     $pythonExe = (Get-Command python).Source
 }
 if (-not $pythonExe) {
-    throw "Python 3 не найден. Установите Python с https://python.org (при установке включите Add Python to PATH)."
+    throw "Python 3 not found. Install Python from https://python.org (enable Add Python to PATH during installation)."
 }
 
 $venvPython = Join-Path $venvDir "Scripts\python.exe"
 if (-not $NoDeps) {
     if (-not (Test-Path $venvPython)) {
-        Write-Host "Создаю виртуальное окружение: $venvDir"
+        Write-Host "Creating virtual environment: $venvDir"
         & $pythonExe @pythonArgs -m venv $venvDir
     }
-    Write-Host "Устанавливаю зависимости (PySide6, Pygments, markdown)…"
+    Write-Host "Installing dependencies (PySide6, Pygments, markdown)…"
     & $venvPython -m pip install --upgrade pip | Out-Null
     & $venvPython -m pip install -r (Join-Path $sourceDir "requirements.txt")
 }
 
 if (-not (Test-Path $venvPython)) {
-    throw "Виртуальное окружение не найдено: $venvDir. Запустите установку без --no-deps."
+    throw "Virtual environment not found: $venvDir. Run the installation without --no-deps."
 }
 
 Copy-Item -Path (Join-Path $sourceDir "devops-notepad.py") `
@@ -71,13 +71,13 @@ Copy-Item -Path (Join-Path $sourceDir "assets\icon.png") `
 Copy-Item -Path (Join-Path $sourceDir "assets\icon.ico") `
     -Destination (Join-Path $assetsDir "icon.ico") -Force
 
-# --- запускатор -----------------------------------------------------------
+# --- launcher -------------------------------------------------------------
 $launcher = Join-Path $binDir "Bufferly.bat"
 $pythonw = Join-Path $venvDir "Scripts\pythonw.exe"
 $appFile = Join-Path $dataDir "devops-notepad.py"
 $content = "@echo off`r`n`"$pythonw`" `"$appFile`" %*`r`n"
 Set-Content -Path $launcher -Value $content -Encoding ASCII
-Write-Host "Запускатор: $launcher"
+Write-Host "Launcher: $launcher"
 
 function New-Shortcut([string]$Path, [string]$Target) {
     $shell = New-Object -ComObject WScript.Shell
@@ -94,25 +94,25 @@ function New-Shortcut([string]$Path, [string]$Target) {
     $shortcut.Save()
 }
 
-# --- меню «Пуск» ----------------------------------------------------------
+# --- Start menu -----------------------------------------------------------
 try {
     $startMenu = [Environment]::GetFolderPath("Programs")
     New-Shortcut (Join-Path $startMenu "Bufferly.lnk") $launcher
-    Write-Host "Ярлык в меню «Пуск»: $(Join-Path $startMenu 'Bufferly.lnk')"
+    Write-Host "Start menu shortcut: $(Join-Path $startMenu 'Bufferly.lnk')"
 } catch {
-    Write-Warning "Не удалось создать ярлык в меню «Пуск»: $_"
+    Write-Warning "Could not create the Start menu shortcut: $_"
 }
 
-# --- автозагрузка ---------------------------------------------------------
+# --- autostart ------------------------------------------------------------
 if ($Autostart) {
     try {
         $startup = [Environment]::GetFolderPath("Startup")
         New-Shortcut (Join-Path $startup "Bufferly.lnk") $launcher
-        Write-Host "Автозагрузка: $(Join-Path $startup 'Bufferly.lnk')"
+        Write-Host "Autostart: $(Join-Path $startup 'Bufferly.lnk')"
     } catch {
-        Write-Warning "Не удалось настроить автозагрузку: $_"
+        Write-Warning "Could not set up autostart: $_"
     }
 }
 
 Write-Host ""
-Write-Host "Готово. Запуск: $launcher"
+Write-Host "Done. Launch: $launcher"

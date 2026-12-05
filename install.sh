@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Установка Bufferly в домашний каталог пользователя.
-# Поддерживает Linux и macOS. Для Windows используйте install.ps1.
+# Install Bufferly into the user's home directory.
+# Supports Linux and macOS. On Windows use install.ps1.
 #
-# Ключи:
-#   --autostart   запускать вместе с сессией (Linux: autostart, macOS: LaunchAgent)
-#   --hotkey      повесить Ctrl+Alt+N на запуск (только Linux/GNOME)
-#   --no-deps     не устанавливать Python-зависимости (venv должен уже быть)
-#   --help        показать эту справку
+# Options:
+#   --autostart   start with the session (Linux: autostart, macOS: LaunchAgent)
+#   --hotkey      bind Ctrl+Alt+N to launch (Linux/GNOME only)
+#   --no-deps     do not install Python dependencies (venv must already exist)
+#   --help        show this help
 set -euo pipefail
 
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,13 +25,13 @@ for arg in "$@"; do
         --hotkey) HOTKEY=1 ;;
         --no-deps) NO_DEPS=1 ;;
         --help|-h) usage; exit 0 ;;
-        *) echo "Неизвестный ключ: $arg" >&2; usage; exit 2 ;;
+        *) echo "Unknown option: $arg" >&2; usage; exit 2 ;;
     esac
 done
 
 PYTHON="${PYTHON:-python3}"
 if ! command -v "$PYTHON" >/dev/null 2>&1; then
-    echo "Не найден Python 3. Установите Python 3.9+ и повторите." >&2
+    echo "Python 3 not found. Install Python 3.9+ and try again." >&2
     exit 1
 fi
 
@@ -48,23 +48,23 @@ AUTOSTART_DIR="$HOME/.config/autostart"
 
 mkdir -p "$DATA_DIR" "$BIN_DIR"
 
-# --- виртуальное окружение и зависимости -----------------------------------
+# --- virtual environment and dependencies ----------------------------------
 if [[ "$NO_DEPS" -eq 0 ]]; then
     if [[ ! -x "$VENV_DIR/bin/python" ]]; then
-        echo "Создаю виртуальное окружение: $VENV_DIR"
+        echo "Creating virtual environment: $VENV_DIR"
         if ! "$PYTHON" -m venv "$VENV_DIR"; then
-            echo "Не удалось создать venv. В Ubuntu установите: sudo apt install python3-venv" >&2
+            echo "Could not create venv. On Ubuntu install: sudo apt install python3-venv" >&2
             exit 1
         fi
     fi
     "$VENV_DIR/bin/python" -m pip install --upgrade pip >/dev/null
-    echo "Устанавливаю зависимости (PySide6, Pygments, markdown)…"
+    echo "Installing dependencies (PySide6, Pygments, markdown)…"
     "$VENV_DIR/bin/pip" install -r "$SOURCE_DIR/requirements.txt"
 fi
 
 if [[ ! -x "$VENV_DIR/bin/python" ]]; then
-    echo "Виртуальное окружение не найдено: $VENV_DIR" >&2
-    echo "Запустите установку без --no-deps." >&2
+    echo "Virtual environment not found: $VENV_DIR" >&2
+    echo "Run the installation without --no-deps." >&2
     exit 1
 fi
 
@@ -73,16 +73,16 @@ install -m 644 "$SOURCE_DIR/i18n.py" "$DATA_DIR/i18n.py"
 mkdir -p "$DATA_DIR/assets"
 install -m 644 "$SOURCE_DIR/assets/icon.png" "$DATA_DIR/assets/icon.png"
 
-# --- запускатор -------------------------------------------------------------
+# --- launcher ---------------------------------------------------------------
 LAUNCHER="$BIN_DIR/bufferly"
 cat > "$LAUNCHER" <<EOF
 #!/usr/bin/env bash
 exec "$VENV_DIR/bin/python" "$DATA_DIR/devops-notepad.py" "\$@"
 EOF
 chmod +x "$LAUNCHER"
-echo "Запускатор: $LAUNCHER"
+echo "Launcher: $LAUNCHER"
 
-# --- Linux: меню, рабочий стол, автозапуск, горячая клавиша -----------------
+# --- Linux: menu, desktop, autostart, hotkey --------------------------------
 if [[ "$OS" == "Linux" ]]; then
     ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
     mkdir -p "$APPS_DIR" "$ICON_DIR"
@@ -90,20 +90,20 @@ if [[ "$OS" == "Linux" ]]; then
         "$ICON_DIR/bufferly.png"
     sed "s|^Exec=.*|Exec=$LAUNCHER|" \
         "$SOURCE_DIR/devops-notepad.desktop" > "$APPS_DIR/bufferly.desktop"
-    echo "Ярлык в меню: $APPS_DIR/bufferly.desktop"
+    echo "Menu shortcut: $APPS_DIR/bufferly.desktop"
 
     DESKTOP_DIR="$HOME/Desktop"
     if [[ -d "$DESKTOP_DIR" ]]; then
         cp "$APPS_DIR/bufferly.desktop" "$DESKTOP_DIR/bufferly.desktop"
         chmod +x "$DESKTOP_DIR/bufferly.desktop"
-        echo "Ярлык на рабочем столе: $DESKTOP_DIR/bufferly.desktop"
+        echo "Desktop shortcut: $DESKTOP_DIR/bufferly.desktop"
     fi
 
     if [[ "$AUTOSTART" -eq 1 ]]; then
         mkdir -p "$AUTOSTART_DIR"
         sed "s|^Exec=.*|Exec=$LAUNCHER|" \
             "$SOURCE_DIR/devops-notepad.desktop" > "$AUTOSTART_DIR/bufferly.desktop"
-        echo "Автозапуск: $AUTOSTART_DIR/bufferly.desktop"
+        echo "Autostart: $AUTOSTART_DIR/bufferly.desktop"
     fi
 
     if [[ "$HOTKEY" -eq 1 ]]; then
@@ -123,19 +123,19 @@ if [[ "$OS" == "Linux" ]]; then
             gsettings set "$SCHEMA" name 'Bufferly'
             gsettings set "$SCHEMA" command "$LAUNCHER"
             gsettings set "$SCHEMA" binding '<Control><Alt>n'
-            echo "Горячая клавиша установлена: Ctrl+Alt+N → запуск Bufferly"
+            echo "Hotkey set: Ctrl+Alt+N → launches Bufferly"
         else
-            echo "gsettings не найден — горячую клавишу нужно назначить вручную." >&2
+            echo "gsettings not found — assign the hotkey manually." >&2
         fi
     fi
 
     echo
-    echo "Готово. Запуск: $LAUNCHER"
-    echo "Если ~/.local/bin не в PATH, добавьте его в ~/.profile."
+    echo "Done. Launch: $LAUNCHER"
+    echo "If ~/.local/bin is not in PATH, add it to ~/.profile."
     exit 0
 fi
 
-# --- macOS: .app-обёртка и автозапуск ---------------------------------------
+# --- macOS: .app wrapper and autostart --------------------------------------
 if [[ "$OS" == "Darwin" ]]; then
     APP_BUNDLE="$HOME/Applications/Bufferly.app"
     APP_RESOURCES="$APP_BUNDLE/Contents/Resources"
@@ -177,7 +177,7 @@ EOF
 </dict>
 </plist>
 EOF
-    echo "Приложение: $APP_BUNDLE"
+    echo "Application: $APP_BUNDLE"
 
     if [[ "$AUTOSTART" -eq 1 ]]; then
         AGENT_DIR="$HOME/Library/LaunchAgents"
@@ -198,18 +198,18 @@ EOF
 </dict>
 </plist>
 EOF
-        echo "Автозапуск: $AGENT_DIR/com.bufferly.app.plist"
+        echo "Autostart: $AGENT_DIR/com.bufferly.app.plist"
     fi
 
     if [[ "$HOTKEY" -eq 1 ]]; then
-        echo "На macOS горячую клавишу назначьте вручную:" >&2
-        echo "Системные настройки → Клавиатура → Сочетания клавиш." >&2
+        echo "On macOS assign the hotkey manually:" >&2
+        echo "System Settings → Keyboard → Keyboard Shortcuts." >&2
     fi
 
     echo
-    echo "Готово. Запуск: open \"$APP_BUNDLE\""
+    echo "Done. Launch: open \"$APP_BUNDLE\""
     exit 0
 fi
 
-echo "Неизвестная ОС: $OS" >&2
+echo "Unknown OS: $OS" >&2
 exit 1

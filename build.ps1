@@ -20,7 +20,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-# Быстрее работают архивация и вывод прогресса в CI.
+# Archiving and progress output are faster in CI.
 $ProgressPreference = "SilentlyContinue"
 trap {
     Write-Host "::error::build.ps1 failed: $($_.Exception.Message)"
@@ -138,10 +138,10 @@ function Test-Variant([string]$kind) {
         $markOut = ((Get-Content -LiteralPath $checkLog -Raw) -join " | ").Trim()
     }
     if ($exitCode -ne 0) {
-        # Self-check advisory: Qt может аварийно завершить процесс (например,
-        # в headless-окружении без нужного platform plugin), и тогда
-        # os._exit(0) внутри приложения просто не успевает выполниться.
-        # Это не должно валить сборку, но вывод сохраняем для диагностики.
+        # Self-check is advisory: Qt may crash the process (for example,
+        # in a headless environment without the required platform plugin), and then
+        # os._exit(0) inside the app simply does not run in time.
+        # This must not fail the build, but we keep the output for diagnostics.
         $outTail = ""
         if (Test-Path -LiteralPath $outLog) {
             $outTail = ((Get-Content -LiteralPath $outLog -Tail 20) -join " | ")
@@ -159,8 +159,8 @@ function Test-Variant([string]$kind) {
 }
 
 function Build-CheckVariant([string]$kind) {
-    # Проверочные бинарники собираем с --console: они не имеют окна и чище
-    # подходят для headless self-check (на Linux проверка уже так собиралась).
+    # Build the verification binaries with --console: they have no window and
+    # are better suited to the headless self-check (on Linux it was already built that way).
     $pyArgs = $common + @(
         "--console",
         "--distpath", (Join-Path "dist" $kind),
@@ -191,7 +191,7 @@ if (Test-Path -LiteralPath "dist\onedir\$Name") {
     Write-Host "Packing onedir archive: $zip"
     Write-Host "::notice::Packing onedir archive"
     if (Get-Command tar.exe -ErrorAction SilentlyContinue) {
-        # bsdtar в Windows 10+ архивирует заметно быстрее Compress-Archive.
+        # bsdtar on Windows 10+ archives noticeably faster than Compress-Archive.
         & tar.exe -a -c -f $zip -C "dist\onedir" $Name
         if ($LASTEXITCODE -ne 0) { throw "tar failed to create $zip" }
     } else {

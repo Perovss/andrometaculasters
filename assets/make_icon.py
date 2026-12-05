@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Сгенерировать иконки приложения (PNG и ICO) без внешних ассетов.
+"""Generate the application icons (PNG and ICO) without external assets.
 
-Запуск (нужен Pillow):
+Run (requires Pillow):
 
     python3 assets/make_icon.py
 
-ICNS для macOS собирается автоматически в build.sh через sips/iconutil.
+The ICNS for macOS is built automatically in build.sh via sips/iconutil.
 """
 
 from pathlib import Path
@@ -126,8 +126,8 @@ def main() -> None:
         format="ICO",
         sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
     )
-    print(f"Сохранено: {png_path}")
-    print(f"Сохранено: {ico_path}")
+    print(f"Saved: {png_path}")
+    print(f"Saved: {ico_path}")
 
 
 if __name__ == "__main__":
