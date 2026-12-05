@@ -1,4 +1,4 @@
-"""Тесты основной логики Andrometaculasters (Qt работает в offscreen)."""
+"""Тесты основной логики Bufferly (Qt работает в offscreen)."""
 
 import importlib.util
 import json
@@ -57,12 +57,12 @@ def test_detect_language(notepad):
 
 
 def test_unique_titles_and_tabs(window):
-    window.add_tab(title="Буфер", content="")
-    assert window.current_note()["title"] == "Буфер"
-    window.add_tab(title="Буфер", content="")
-    assert window.current_note()["title"] == "Буфер (2)"
-    window.add_tab(title="Буфер (2)", content="")
-    assert window.current_note()["title"] == "Буфер (3)"
+    window.add_tab(title="Buffer", content="")
+    assert window.current_note()["title"] == "Buffer"
+    window.add_tab(title="Buffer", content="")
+    assert window.current_note()["title"] == "Buffer (2)"
+    window.add_tab(title="Buffer (2)", content="")
+    assert window.current_note()["title"] == "Buffer (3)"
 
 
 def test_search_and_replace(window):
@@ -72,7 +72,7 @@ def test_search_and_replace(window):
     window.search_input.setText("alpha")
     window.run_search()
     assert len(window._search_results) == 2
-    assert window.search_count.text() == "Найдено: 2"
+    assert window.search_count.text() == "Found: 2"
 
     window.replace_input.setText("omega")
     window.replace_current()
@@ -130,6 +130,36 @@ def test_screenshot_add_remove(window, notepad):
     assert not path.exists()
 
 
+def test_screenshot_group_clear(window, notepad):
+    from PySide6.QtGui import QColor, QImage
+
+    note = window.current_note()
+    image = QImage(20, 10, QImage.Format.Format_RGB32)
+    image.fill(QColor("red"))
+    assert window.add_screenshot_image(note, image)
+    assert window.add_screenshot_image(note, image)
+    assert window.add_screenshot_image(note, image)
+    assert len(note["screenshots"]) == 3
+
+    paths = [window.resolve_screenshot_path(s) for s in note["screenshots"]]
+    assert all(path.exists() for path in paths)
+
+    # Групповая очистка выбранной части: первые два скриншота убираем разом.
+    group = list(note["screenshots"][:2])
+    group_paths = [window.resolve_screenshot_path(s) for s in group]
+    assert window.remove_screenshots(note, group) == 2
+    assert len(note["screenshots"]) == 1
+    assert note["screenshot_index"] == 0
+    assert all(not path.exists() for path in group_paths)
+    assert paths[2].exists()
+
+    # Групповая очистка всего: оставшийся скриншот убираем одной операцией.
+    assert window.on_clear_screenshots(note, confirm=False) == 1
+    assert note["screenshots"] == []
+    assert note["screenshot_index"] == 0
+    assert not paths[2].exists()
+
+
 def test_import_file_and_reopen(window, tmp_path):
     source = tmp_path / "sample.yaml"
     source.write_text("a: 1\nb: 2\n", encoding="utf-8")
@@ -156,6 +186,7 @@ def test_save_state_roundtrip(window, notepad, app):
 
     saved = json.loads(notepad.DATA_FILE.read_text(encoding="utf-8"))
     assert saved["version"] == 3
+    assert saved["language"] == "en"
     assert saved["tabs"][0]["content"] == "value: 42\n"
     assert "cursor" in saved["tabs"][0]
     assert "splitter_sizes" in saved["tabs"][0]
@@ -180,3 +211,60 @@ def test_close_last_tab_clears_saved_content(window, notepad):
     saved = json.loads(notepad.DATA_FILE.read_text(encoding="utf-8"))
     assert saved["tabs"][0]["content"] == ""
     assert saved["tabs"][0]["screenshots"] == []
+
+
+def test_app_branding(notepad):
+    assert notepad.APP_NAME == "Bufferly"
+    assert notepad.APP_DIR_NAME == "bufferly"
+    assert notepad.TAB_MIME == "application/x-bufferly-tab"
+
+
+def test_default_tab_title_is_english(window):
+    assert window.current_note()["title"] == "Buffer 1"
+
+
+def test_saved_state_language(window, notepad):
+    notepad.DATA_FILE.write_text('{"language": "de"}', encoding="utf-8")
+    assert notepad.saved_state_language() == "de"
+    notepad.DATA_FILE.write_text('{"language": "xx"}', encoding="utf-8")
+    assert notepad.saved_state_language() is None
+    notepad.DATA_FILE.write_text("not json", encoding="utf-8")
+    assert notepad.saved_state_language() is None
+
+
+def test_i18n_catalogs_complete():
+    import i18n
+
+    catalogs = {"en": i18n.EN, "es": i18n.ES, "de": i18n.DE,
+                "fr": i18n.FR, "zh": i18n.ZH}
+    keys = set(i18n.EN)
+    assert len(keys) == 202
+    for code, catalog in catalogs.items():
+        assert set(catalog) == keys, code
+        assert all(isinstance(value, str) and value for value in catalog.values())
+
+
+def test_i18n_translates_and_formats(monkeypatch):
+    import i18n
+
+    monkeypatch.setattr(i18n, "CURRENT_LANGUAGE", "ru")
+    assert i18n.tr("Сохранить") == "Сохранить"
+    assert i18n.trf("Найдено: {count}", count=3) == "Найдено: 3"
+
+    monkeypatch.setattr(i18n, "CURRENT_LANGUAGE", "en")
+    assert i18n.tr("Сохранить") == "Save"
+    assert i18n.trf("Найдено: {count}", count=3) == "Found: 3"
+
+    # Неизвестная строка остаётся исходной, а не превращается в пустоту.
+    assert i18n.tr("Нет такой строки") == "Нет такой строки"
+
+
+def test_system_language_detection(monkeypatch):
+    import i18n
+
+    monkeypatch.setattr(i18n, "_locale_candidates", lambda: ["de_DE.UTF-8"])
+    assert i18n.detect_system_language() == "de"
+    monkeypatch.setattr(i18n, "_locale_candidates", lambda: ["zh_CN.UTF-8"])
+    assert i18n.detect_system_language() == "zh"
+    monkeypatch.setattr(i18n, "_locale_candidates", lambda: ["C", "POSIX"])
+    assert i18n.detect_system_language() == "en"

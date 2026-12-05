@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Сборка бинарников Andrometaculasters для Linux и macOS через PyInstaller.
+# Сборка бинарников Bufferly для Linux и macOS через PyInstaller.
 #
 # Создаёт dist/:
 #   * <Name>-<version>-<os>-<arch>-onedir.tar.gz|zip  — папка с приложением;
@@ -15,7 +15,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 ROOT="$(pwd)"
 
-NAME="Andrometaculasters"
+NAME="Bufferly"
 VERSION="$(sed -n 's/^APP_VERSION = "\(.*\)"$/\1/p' devops-notepad.py | head -n 1)"
 if [[ -z "$VERSION" ]]; then
     echo "Не удалось определить версию из devops-notepad.py" >&2
@@ -129,7 +129,7 @@ build_variant() {
         --specpath "build/spec-$variant"
     )
     if [[ "$OS" == "Darwin" ]]; then
-        args+=(--windowed --osx-bundle-identifier "com.andrometaculasters.app")
+        args+=(--windowed --osx-bundle-identifier "com.bufferly.app")
     fi
     if [[ "$variant" == "onefile" ]]; then
         args+=(--onefile)

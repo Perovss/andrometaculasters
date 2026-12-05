@@ -1,8 +1,8 @@
-# Build Andrometaculasters binaries for Windows with PyInstaller.
+# Build Bufferly binaries for Windows with PyInstaller.
 #
 # Output in dist\:
-#   * Andrometaculasters-<version>-windows-<arch>-onedir.zip
-#   * Andrometaculasters-<version>-windows-<arch>.exe  (single file)
+#   * Bufferly-<version>-windows-<arch>-onedir.zip
+#   * Bufferly-<version>-windows-<arch>.exe  (single file)
 #
 # Options:
 #   -Variant all|onefile|onedir   what to build (default: all)
@@ -36,7 +36,7 @@ if ($Help) {
 Set-Location -LiteralPath $PSScriptRoot
 $root = (Get-Location).Path
 
-$Name = "Andrometaculasters"
+$Name = "Bufferly"
 $versionMatch = Select-String -Path "devops-notepad.py" -Pattern '^APP_VERSION = "(.*)"'
 if (-not $versionMatch) { throw "Cannot read APP_VERSION from devops-notepad.py" }
 $Version = $versionMatch.Matches[0].Groups[1].Value

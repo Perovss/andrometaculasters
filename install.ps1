@@ -1,4 +1,4 @@
-# Установка Andrometaculasters в Windows.
+# Установка Bufferly в Windows.
 #
 # Ключи:
 #   -Autostart   запускать вместе с сессией (ярлык в папке «Автозагрузка»)
@@ -25,9 +25,9 @@ if ($Help) {
 $sourceDir = $PSScriptRoot
 if (-not $sourceDir) { $sourceDir = (Get-Location).Path }
 
-$dataDir = Join-Path $env:LOCALAPPDATA "Andrometaculasters"
+$dataDir = Join-Path $env:LOCALAPPDATA "Bufferly"
 $venvDir = Join-Path $dataDir "venv"
-$binDir = Join-Path $env:LOCALAPPDATA "Programs\Andrometaculasters"
+$binDir = Join-Path $env:LOCALAPPDATA "Programs\Bufferly"
 
 Write-Host "Каталог данных: $dataDir"
 New-Item -ItemType Directory -Force -Path $dataDir, $binDir | Out-Null
@@ -62,6 +62,8 @@ if (-not (Test-Path $venvPython)) {
 
 Copy-Item -Path (Join-Path $sourceDir "devops-notepad.py") `
     -Destination (Join-Path $dataDir "devops-notepad.py") -Force
+Copy-Item -Path (Join-Path $sourceDir "i18n.py") `
+    -Destination (Join-Path $dataDir "i18n.py") -Force
 $assetsDir = Join-Path $dataDir "assets"
 New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
 Copy-Item -Path (Join-Path $sourceDir "assets\icon.png") `
@@ -70,7 +72,7 @@ Copy-Item -Path (Join-Path $sourceDir "assets\icon.ico") `
     -Destination (Join-Path $assetsDir "icon.ico") -Force
 
 # --- запускатор -----------------------------------------------------------
-$launcher = Join-Path $binDir "Andrometaculasters.bat"
+$launcher = Join-Path $binDir "Bufferly.bat"
 $pythonw = Join-Path $venvDir "Scripts\pythonw.exe"
 $appFile = Join-Path $dataDir "devops-notepad.py"
 $content = "@echo off`r`n`"$pythonw`" `"$appFile`" %*`r`n"
@@ -82,7 +84,7 @@ function New-Shortcut([string]$Path, [string]$Target) {
     $shortcut = $shell.CreateShortcut($Path)
     $shortcut.TargetPath = $Target
     $shortcut.WorkingDirectory = $dataDir
-    $shortcut.Description = "Andrometaculasters"
+    $shortcut.Description = "Bufferly"
     $iconFile = Join-Path $dataDir "assets\icon.ico"
     if (Test-Path -LiteralPath $iconFile) {
         $shortcut.IconLocation = $iconFile
@@ -95,8 +97,8 @@ function New-Shortcut([string]$Path, [string]$Target) {
 # --- меню «Пуск» ----------------------------------------------------------
 try {
     $startMenu = [Environment]::GetFolderPath("Programs")
-    New-Shortcut (Join-Path $startMenu "Andrometaculasters.lnk") $launcher
-    Write-Host "Ярлык в меню «Пуск»: $(Join-Path $startMenu 'Andrometaculasters.lnk')"
+    New-Shortcut (Join-Path $startMenu "Bufferly.lnk") $launcher
+    Write-Host "Ярлык в меню «Пуск»: $(Join-Path $startMenu 'Bufferly.lnk')"
 } catch {
     Write-Warning "Не удалось создать ярлык в меню «Пуск»: $_"
 }
@@ -105,8 +107,8 @@ try {
 if ($Autostart) {
     try {
         $startup = [Environment]::GetFolderPath("Startup")
-        New-Shortcut (Join-Path $startup "Andrometaculasters.lnk") $launcher
-        Write-Host "Автозагрузка: $(Join-Path $startup 'Andrometaculasters.lnk')"
+        New-Shortcut (Join-Path $startup "Bufferly.lnk") $launcher
+        Write-Host "Автозагрузка: $(Join-Path $startup 'Bufferly.lnk')"
     } catch {
         Write-Warning "Не удалось настроить автозагрузку: $_"
     }

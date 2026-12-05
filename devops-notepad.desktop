@@ -1,12 +1,12 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Andrometaculasters
-GenericName=Текстовый блокнот с вкладками
-Comment=Кроссплатформенный буфер текста с вкладками для DevOps-задач
-Exec=andrometaculasters
-Icon=andrometaculasters
+Name=Bufferly
+GenericName=Tabbed text notepad
+Comment=Cross-platform text buffer with tabs for DevOps tasks
+Exec=bufferly
+Icon=bufferly
 Terminal=false
 Categories=Development;Utility;TextEditor;
 StartupNotify=true
-Keywords=notepad;devops;yaml;json;markdown;pygments;
+Keywords=notepad;devops;yaml;json;markdown;pygments;buffer;clipboard;

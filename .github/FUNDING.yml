@@ -1,0 +1,9 @@
+# GitHub shows these links behind the "Sponsor" button.
+# GitHub Sponsors / Stripe / PayPal do not pay out to Russia, so the author
+# uses the alternatives below. Replace the placeholder handles with your own
+# links before publishing. See DONATE.md for setup notes.
+custom:
+  - "https://boosty.to/YOUR_NAME"
+  - "https://www.donationalerts.com/r/YOUR_NAME"
+  - "https://pay.cloudtips.ru/YOUR_ID"
+  - "https://github.com/Perovss/andrometaculasters/blob/main/DONATE.md"

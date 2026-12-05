@@ -1,61 +1,65 @@
-# Andrometaculasters
+# Bufferly
 
-<p align="center"><img src="assets/icon.png" width="112" alt="Иконка Andrometaculasters"></p>
+<p align="center"><img src="assets/icon.png" width="112" alt="Bufferly icon"></p>
 
-Кроссплатформенный блокнот с вкладками для хранения буферного текста DevOps.
-Работает на **Linux, Windows и macOS** (Python 3 + PySide6/Qt).
-Текст автоматически сохраняется, окно можно держать поверх остальных.
+**English** · [Русский](README.ru.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [简体中文](README.zh.md)
 
-## Что умеет
+A cross-platform tabbed notepad for storing DevOps scratch text. Runs on
+**Linux, Windows and macOS** (Python 3 + PySide6/Qt). Text is saved
+automatically and the window can stay on top of other windows.
 
-- несколько вкладок, каждая со своим **названием**, **цветом** и языком подсветки;
-- у каждой вкладки виден крестик закрытия у правого края; двойной клик по нему
-  переименовывает;
-- имена вкладок не повторяются: при совпадении автоматически добавляется
-  нумерация в скобках — «Буфер», «Буфер (2)», «Буфер (3)»;
-- вкладки можно перетаскивать мышью, в том числе в соседнюю панель при разделении экрана;
-- цвет вкладки — фон самой вкладки, сменить можно правой кнопкой мыши на названии;
-- **автоматическое определение языка** по содержимому (YAML, JSON, Shell, Python,
-  XML, SQL, TOML, INI, Markdown) — работает при вводе и по кнопке «Определить язык»;
-  в списке языков также Dockerfile, Terraform/HCL, PowerShell, Nginx, Makefile,
-  JavaScript, TypeScript, Go и C#, а ручной выбор отключает автоопределение
-  для этой вкладки;
-- подсветка синтаксиса через **Pygments** (единый код на всех ОС);
-- номера строк и подсветка текущей строки в редакторе;
-- **просмотр Markdown** в разделённом окне: кнопка «Просмотр» или `Ctrl+M`,
-  предпросмотр обновляется по мере ввода и подстраивается под тему;
-- **быстрое форматирование Markdown**: меню с полужирным, курсивом, заголовками,
-  списками, цитатами, ссылками, кодом и горизонтальной линией;
-- автосохранение через 0,7 с после ввода и при закрытии окна;
-- кнопка «Поверх окон» — окно ведёт себя как стикер и не пропадает при включении;
-- ползунок **прозрачности фона** (30–100%) — фон просвечивает, а текст остаётся
-  непрозрачным и не бледнеет; настройка запоминается;
-- вставка текста и картинки из буфера обмена прямо в заметку (`Ctrl+V`;
-  `Ctrl+Shift+V` — принудительно вставить картинку);
-- копирование всего текста текущей вкладки в буфер обмена;
-- **поиск и замена текста** по всем буферам сразу (`Ctrl+F` / `Ctrl+H`):
-  список совпадений с переходом и подсветкой, замена одного или всех,
-  регулярные выражения, учёт регистра, только целые слова, поиск только в
-  текущей вкладке;
-- **открытие и сохранение обычных файлов** (`Ctrl+O`, `Ctrl+Shift+S`) и
-  перетаскивание файлов в окно: текст открывается в новой вкладке с подсветкой
-  по расширению, картинка — как скриншот;
-- **возврат закрытой вкладки** (`Ctrl+Shift+T`) и закрытие средней кнопкой мыши;
-- сохранение позиции курсора, прокрутки, выбранного скриншота, размеров панелей
-  и развёрнутого окна между запусками;
-- счётчик строк/слов/символов и статус сохранения;
-- смена темы приложения (системная / светлая / тёмная) — запоминается при выходе;
-- изменение размера шрифта (9–32 pt), в том числе `Ctrl+колесо` и `Ctrl++` /
-  `Ctrl+-`; сброс — `Ctrl+0`, настройка запоминается при выходе;
-- текст и названия вкладок остаются яркими, даже когда окно не в фокусе;
-- одновременно может работать только один экземпляр приложения, чтобы окна не
-  перезаписывали `notes.json` друг друга;
-- повреждённый `notes.json` сохраняется как `notes.corrupt-ГГГГММДД-ЧЧММСС.json`
-  с предупреждением, а не затирается следующим сбоем.
+## Features
 
-## Быстрый запуск
+- Multiple tabs, each with its own **name**, **color** and highlighting language.
+- A close button at the right edge of every tab; double-click it to rename.
+- Unique tab names: duplicates get numbered automatically — `Buffer`,
+  `Buffer (2)`, `Buffer (3)`.
+- Drag tabs with the mouse, including into the other pane when the screen is split.
+- The tab color is the tab background; change it with a right-click on the name.
+- **Automatic language detection** from the content (YAML, JSON, Shell, Python,
+  XML, SQL, TOML, INI, Markdown) — works while typing and via the **Detect
+  language** button. The list also includes Dockerfile, Terraform/HCL,
+  PowerShell, Nginx, Makefile, JavaScript, TypeScript, Go and C#. A manual
+  choice disables auto-detection for that tab.
+- Syntax highlighting via **Pygments** (the same code on every OS).
+- Line numbers and current-line highlighting in the editor.
+- **Markdown preview** in a split window: the **Preview** button or `Ctrl+M`;
+  the preview updates as you type and follows the current theme.
+- **Quick Markdown formatting**: bold, italic, headings, lists, quotes, links,
+  code and horizontal rules.
+- Autosave 0.7 s after typing and when the window closes.
+- **Always on top** button — the window behaves like a sticky note.
+- **Background opacity** slider (30–100%): the background becomes translucent
+  while the text stays opaque and crisp. The setting is remembered.
+- Paste text and images from the clipboard directly into a note (`Ctrl+V`;
+  `Ctrl+Shift+V` forces an image).
+- Copy the whole current tab to the clipboard.
+- **Search and replace** across all buffers at once (`Ctrl+F` / `Ctrl+H`):
+  a match list with jump-to and highlighting, replace one or all, regular
+  expressions, case sensitivity, whole words, and current-tab-only search.
+- **Open and save regular files** (`Ctrl+O`, `Ctrl+Shift+S`) and drag files into
+  the window: text opens in a new tab with syntax highlighting by extension,
+  an image is added as a screenshot.
+- **Reopen a closed tab** (`Ctrl+Shift+T`) and close tabs with the middle mouse button.
+- Cursor position, scroll position, selected screenshot, pane sizes and the
+  maximized state are restored between runs.
+- Line/word/character counter and save status.
+- App theme (system / light / dark), remembered on exit.
+- Font size (9–32 pt), including `Ctrl+wheel` and `Ctrl++` / `Ctrl+-`;
+  reset with `Ctrl+0`. The setting is remembered on exit.
+- Tab text and names stay bright even when the window is not focused.
+- Only one instance can run at a time, so two windows never overwrite each
+  other's `notes.json`.
+- A corrupted `notes.json` is saved as `notes.corrupt-YYYYMMDD-HHMMSS.json`
+  with a warning instead of being overwritten by the next crash.
+- **Multilingual interface**: English (default), Russian, Spanish, German,
+  French and Simplified Chinese. On first launch the app detects the language
+  from your system locale and asks you to confirm it; the language can be
+  changed at any time in **View → Interface language**.
 
-Нужен Python 3.9+.
+## Quick start
+
+Python 3.9+ is required.
 
 **Linux / macOS:**
 
@@ -75,20 +79,20 @@ pip install -r requirements.txt
 python devops-notepad.py
 ```
 
-## Установка
+## Installation
 
 ### Linux / macOS
 
 ```bash
 chmod +x install.sh
-./install.sh             # запускатор + ярлык в меню (Linux) или .app (macOS)
-./install.sh --autostart # плюс запуск вместе с сессией
-./install.sh --hotkey    # плюс горячая клавиша Ctrl+Alt+N (Linux/GNOME)
+./install.sh             # launcher + menu entry (Linux) or .app (macOS)
+./install.sh --autostart # also start with the session
+./install.sh --hotkey    # also bind Ctrl+Alt+N (Linux/GNOME)
 ```
 
-Ключи можно объединять: `./install.sh --autostart --hotkey`.
-Установка идёт в домашний каталог, `sudo` не нужен. Скрипт создаёт отдельное
-виртуальное окружение, чтобы не трогать системный Python.
+Flags can be combined: `./install.sh --autostart --hotkey`.
+Installation goes into your home directory and needs no `sudo`. The script
+creates a dedicated virtual environment so the system Python stays untouched.
 
 ### Windows
 
@@ -96,40 +100,41 @@ chmod +x install.sh
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-С ключом автозагрузки:
+With autostart:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Autostart
 ```
 
-Скрипт создаёт виртуальное окружение в `%LOCALAPPDATA%\Andrometaculasters`,
-ярлык в меню «Пуск» и, при желании, в автозагрузке.
+The script creates a virtual environment in `%LOCALAPPDATA%\Bufferly`, a Start
+menu shortcut and, optionally, an autostart entry.
 
-## Готовые бинарники
+## Prebuilt binaries
 
-Приложение можно собрать в бинарник через PyInstaller — тогда Python на машине
-не нужен.
+Bufferly can be packaged with PyInstaller, so Python is not needed on the
+target machine.
 
-### Скачать
+### Download
 
-GitHub Actions собирает Linux, Windows и macOS при пуше тега `v*` (например,
-`v2.2.20`) или вручную: вкладка **Actions → Build binaries → Run workflow**.
-Файлы лежат в артефактах запуска, а для тега — в GitHub Release.
+GitHub Actions builds Linux, Windows and macOS binaries when a `v*` tag is
+pushed (for example `v2.2.20`) or manually via **Actions → Build binaries →
+Run workflow**. Files appear in the run artifacts, and for tags in the GitHub
+Release.
 
-- `...-onedir.tar.gz` / `.zip` — папка с приложением, быстрый старт
-  (рекомендуется);
-- `...-onefile...` / `.exe` — один файл, при запуске распаковывается во
-  временную папку и стартует чуть дольше;
-- на macOS в обоих архивах лежит `.app`.
+- `...-onedir.tar.gz` / `.zip` — a folder with the app, fastest startup
+  (recommended);
+- `...-onefile...` / `.exe` — a single file that unpacks to a temporary folder
+  at startup and takes a little longer to launch;
+- on macOS both archives contain a `.app`.
 
-Длинные строки переносятся по ширине окна во всех вкладках; перенос можно
-отключить в меню **Вид → Перенос строк** — настройка сохраняется между запусками.
+Long lines wrap to the window width in all tabs; wrapping can be disabled in
+**View → Word wrap** and the setting is remembered between runs.
 
-Linux-бинарник рассчитан на glibc 2.35+ (Ubuntu 22.04 и новее) — это требование
-самого PySide6. macOS-сборка в CI — Apple Silicon (`arm64`); для Intel соберите
-на Intel-маке или добавьте `macos-15-intel` в матрицу workflow.
+The Linux binary targets glibc 2.35+ (Ubuntu 22.04 or newer) — a requirement of
+PySide6 itself. The macOS build in CI is Apple Silicon (`arm64`); for Intel,
+build on an Intel Mac or add `macos-15-intel` to the workflow matrix.
 
-### Собрать самому
+### Build it yourself
 
 Linux/macOS:
 
@@ -143,149 +148,179 @@ Windows (PowerShell):
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Скрипты создают окружение `.build-venv`, ставят PyInstaller и складывают
-результат в `dist/`. Windows-бинарник собирается только на Windows, macOS —
-только на macOS. Готовый бинарник можно проверить командой
-`Andrometaculasters --check` (код возврата `0` — всё на месте).
+The scripts create a `.build-venv` environment, install PyInstaller and put the
+result in `dist/`. The Windows binary must be built on Windows and the macOS
+binary on macOS. A finished binary can be checked with
+`Bufferly --check` (exit code `0` means everything is in place).
 
-### Подписи и предупреждения
+### Signing and warnings
 
-- Windows SmartScreen может предупредить, если бинарник не подписан.
-- macOS Gatekeeper: для неподписанного `.app` — правый клик → «Открыть» либо
-  `xattr -dr com.apple.quarantine Andrometaculasters.app`.
-- Linux: нужны те же системные библиотеки, что и для pip-версии
-  (`libxcb-cursor0` и т.п.).
+- Windows SmartScreen may warn if the binary is not signed.
+- macOS Gatekeeper: for an unsigned `.app`, right-click → **Open**, or run
+  `xattr -dr com.apple.quarantine Bufferly.app`.
+- Linux: the same system libraries as for the pip version are required
+  (`libxcb-cursor0` etc.).
 
-## Горячие клавиши
+## Keyboard shortcuts
 
-| Клавиши | Действие |
+| Keys | Action |
 | --- | --- |
-| `Ctrl+N` | новая вкладка |
-| `Ctrl+O` | открыть файл в новой вкладке |
-| `Ctrl+Shift+S` | сохранить текущий буфер в файл |
-| `Ctrl+S` | сохранить сейчас |
-| `Ctrl+W` | закрыть вкладку (если последняя — очистить её) |
-| `Ctrl+Shift+T` | вернуть последнюю закрытую вкладку |
-| `Ctrl+Shift+C` | скопировать текст вкладки |
-| `Ctrl+F` | открыть панель поиска и замены |
-| `Ctrl+H` | открыть панель сразу на поле замены |
-| `F3` / `Shift+F3` | найти далее / ранее |
-| `Ctrl+Alt+C` | скопировать текущий скриншот в буфер обмена |
-| `Ctrl+PageUp` / `Ctrl+PageDown` | предыдущая / следующая вкладка |
-| `Ctrl+M` | включить/выключить предпросмотр Markdown |
-| `Ctrl+Shift+H` | показать/скрыть вторую панель с независимым буфером |
-| `Ctrl+V` | вставить текст; картинка добавляется, только если текста в буфере нет |
-| `Ctrl+Shift+V` | вставить картинку из буфера как скриншот |
-| `Ctrl+B` | полужирный |
-| `Ctrl+I` | курсив |
-| `Ctrl+K` | ссылка |
-| `Ctrl++` / `Ctrl+-` / `Ctrl+0` | увеличить / уменьшить / сбросить шрифт |
-| `Ctrl+колесо` | плавно изменить размер шрифта |
-| `F1` | справка по горячим клавишам |
-| `F2` | переименовать вкладку (фокус на поле названия) |
-| `Esc` | закрыть панель поиска |
-| `Ctrl+Q` | выйти |
+| `Ctrl+N` | new tab |
+| `Ctrl+O` | open a file in a new tab |
+| `Ctrl+Shift+S` | save the current buffer to a file |
+| `Ctrl+S` | save now |
+| `Ctrl+W` | close the tab (the last tab is cleared instead) |
+| `Ctrl+Shift+T` | reopen the last closed tab |
+| `Ctrl+Shift+C` | copy the tab text |
+| `Ctrl+F` | open the search and replace panel |
+| `Ctrl+H` | open the panel focused on the replace field |
+| `F3` / `Shift+F3` | find next / previous |
+| `Ctrl+Alt+C` | copy the current screenshot to the clipboard |
+| `Ctrl+PageUp` / `Ctrl+PageDown` | previous / next tab |
+| `Ctrl+M` | toggle the Markdown preview |
+| `Ctrl+Shift+H` | show/hide the second pane with an independent buffer |
+| `Ctrl+V` | paste text; an image is added only if there is no text in the clipboard |
+| `Ctrl+Shift+V` | paste an image from the clipboard as a screenshot |
+| `Ctrl+B` | bold |
+| `Ctrl+I` | italic |
+| `Ctrl+K` | link |
+| `Ctrl++` / `Ctrl+-` / `Ctrl+0` | increase / decrease / reset the font |
+| `Ctrl+wheel` | smoothly change the font size |
+| `F1` | keyboard shortcut help |
+| `F2` | rename the tab (focus the name field) |
+| `Esc` | close the search panel |
+| `Ctrl+Q` | quit |
 
-Двойной клик по названию вкладки тоже переводит фокус на поле переименования.
-Средняя кнопка мыши закрывает вкладку. Правая кнопка на вкладке открывает меню:
-переименовать, цвет, переместить в другую панель, закрыть.
+Double-clicking a tab name also focuses the rename field. The middle mouse
+button closes a tab. Right-clicking a tab opens a menu: rename, color, move to
+the other pane, close.
 
-Тема, размер шрифта и прозрачность фона настраиваются в верхней панели и
-запоминаются при закрытии.
+Theme, font size and background opacity are configured in the top bar and
+remembered on exit.
 
-## Поиск и замена
+## Search and replace
 
-Панель открывается `Ctrl+F` (поле «Найти») или `Ctrl+H` (сразу поле «Заменить»),
-а также через меню **Правка**. Если перед открытием в редакторе был выделен
-текст, он подставляется в поле поиска. `Enter` и кнопка «Найти» переходят к
-следующему совпадению; двойной клик по строке в списке открывает нужную вкладку
-и выделяет найденный фрагмент. `Esc` закрывает панель.
+The panel opens with `Ctrl+F` (find field) or `Ctrl+H` (replace field focused),
+and from the **Edit** menu. If text was selected in the editor before opening,
+it is inserted into the search field. `Enter` and the **Find** button jump to
+the next match; double-clicking a row in the list opens the right tab and
+selects the match. `Esc` closes the panel.
 
-Флаги: **с учётом регистра**, **только слово** (не совпадения внутри других
-слов), **Regex** (регулярное выражение Python) и **во всех вкладках** (включён
-по умолчанию). Когда последний флаг снят, ищется только текущий буфер. Все
-совпадения подсвечиваются в редакторе, текущее — ярче. Кнопка «Заменить» меняет
-текущее совпадение и переходит к следующему, «Заменить всё» — меняет все
-найденные совпадения, в том числе в другой панели. Список и счётчик обновляются
-автоматически при вводе и после правки текста. Панель результатов можно
-растянуть мышью за разделитель.
+Flags: **case sensitive**, **whole word**, **Regex** (Python regular
+expressions) and **in all tabs** (on by default). When the last flag is off,
+only the current buffer is searched. All matches are highlighted in the editor,
+the current one more brightly. **Replace** changes the current match and jumps
+to the next; **Replace all** changes every match, including in the other pane.
+The list and counter update automatically while typing and after edits. The
+results pane can be resized with the splitter.
 
-## Скриншоты и разделение экрана
+## Screenshots and split screen
 
-- **Скриншоты** хранятся не в `notes.json`, а отдельными файлами в папке
-  `screenshots/` рядом с `notes.json`; в заметке остаётся ссылка (относительный
-  путь). Добавить скриншот можно: **Файл → Скриншоты → Добавить скриншот…**
-  (или перетащить картинку в окно), **Вставить из буфера** (`Ctrl+V`; если в
-  буфере есть текст, вставится текст, а `Ctrl+Shift+V` всегда вставляет
-  картинку), **Сделать скриншот окна**. **Убрать скриншот** удаляет ссылку, а
-  сам файл — только если на него больше не ссылается ни одна вкладка.
-- **Копирование скриншота в другие программы** — `Ctrl+Alt+C`, пункт
-  «Копировать скриншот в буфер» в меню «Файл → Скриншоты», правый клик по
-  картинке или `Ctrl+C`, когда фокус на самой картинке. В буфер кладётся
-  настоящее изображение PNG (плюс ссылка на файл), поэтому его можно вставить
-  в мессенджер, документ или графический редактор.
-- Переключение между скриншотами одной заметки — стрелки **◀ / ▶** в панели
-  скриншота, меню «Следующий/Предыдущий скриншот» или правый клик по картинке.
-  Рядом со стрелками виден счётчик «Скриншот 2/5»; при одном скриншоте стрелки
-  скрываются.
-- **Разделение экрана** (меню «Вид»):
-  - **редактор + предпросмотр Markdown** — `Ctrl+M`;
-  - **текст + скриншот** — «Текст + скриншот», показывает текущий скриншот
-    рядом с заметкой;
-  - **два разных буфера рядом** — «Два буфера рядом» (`Ctrl+Shift+H`), две
-    независимые панели вкладок. Вкладку можно перетащить мышью на полосу
-    вкладок или в текст второй панели; **Переместить в другую панель** делает
-    то же из меню и по правой кнопке на вкладке. При выключении второй панели
-    её вкладки автоматически переносятся в левую и остаются доступными для
-    редактирования — буферы не пропадают. При повторном включении они
-    возвращаются в правую панель на свои места; состав запоминается, в том
-    числе между запусками.
+- **Screenshots** are stored not in `notes.json` but as separate files in the
+  `screenshots/` folder next to `notes.json`; the note keeps a relative link.
+  Add a screenshot via **File → Screenshots → Add screenshot…** (or drag an
+  image into the window), **Paste from clipboard** (`Ctrl+V`; if the clipboard
+  contains text, the text is pasted, while `Ctrl+Shift+V` always pastes an
+  image), or **Take window screenshot**. **Remove screenshot** deletes the link
+  and only deletes the file if no other tab references it.
+  **Clear screenshots in bulk…** opens a list of the current tab's screenshots:
+  tick the group you want (or **Select all**) and click **Clear**.
+  **Clear all screenshots…** removes every screenshot in the tab after a
+  confirmation. Screenshot files are deleted only when nothing references them
+  any more. The same actions are available in **File → Screenshots** and in the
+  image right-click menu.
+- **Copying a screenshot to other apps** — `Ctrl+Alt+C`, the **Copy screenshot
+  to clipboard** item in **File → Screenshots**, right-click on the image, or
+  `Ctrl+C` while the image itself has focus. A real PNG image (plus a file link)
+  is placed on the clipboard, so it can be pasted into a messenger, document or
+  graphics editor.
+- Switching between screenshots of one note — the **◀ / ▶** arrows in the
+  screenshot pane, the **Next/Previous screenshot** menu, or right-click on the
+  image. Next to the arrows is a `Screenshot 2/5` counter; with a single
+  screenshot the arrows are hidden.
+- **Split screen** (**View** menu):
+  - **editor + Markdown preview** — `Ctrl+M`;
+  - **text + screenshot** — **Text + screenshot**, shows the current screenshot
+    next to the note;
+  - **two different buffers side by side** — **Two buffers side by side**
+    (`Ctrl+Shift+H`), two independent tab panes. Drag a tab onto the tab strip or
+    the text of the second pane; **Move to other pane** does the same from the
+    menu and the tab right-click menu. When the second pane is turned off, its
+    tabs move to the left pane automatically and remain editable — buffers never
+    disappear. When it is turned back on, they return to their places in the
+    right pane; the layout is remembered, including between runs.
 
-Состояние скриншотов, выбранный кадр, панели, прозрачность и разделение
-сохраняются в `notes.json`. Файлы, на которые больше нет ссылок (например,
-после удаления вкладки), удаляются автоматически, но только если им больше
-7 дней — свежие картинки не трогаются на случай отмены.
+Screenshot state, the selected frame, panes, opacity and split mode are saved in
+`notes.json`. Files with no remaining references (for example after a tab is
+deleted) are removed automatically, but only after 7 days — fresh images are
+left alone in case the action is undone.
 
 ## Markdown
 
-Предпросмотр открывается кнопкой «Просмотр» в верхней панели или сочетанием `Ctrl+M`.
-Редактор и предпросмотр делят окно, разделитель можно двигать мышью.
-Предпросмотр обновляется через 0,3 с после ввода и использует цвета текущей темы.
-Позиция прокрутки при обновлении сохраняется.
+The preview opens with the **Preview** button in the top bar or `Ctrl+M`. The
+editor and preview share the window and the divider can be dragged. The preview
+updates 0.3 s after typing and uses the current theme colors. The scroll
+position is preserved on refresh.
 
-Меню с буквой **B** вставляет разметку: полужирный, курсив, зачёркнутый,
-заголовок, маркированный и нумерованный списки, цитату, ссылку, строчный и
-блочный код, горизонтальную линию. Если текст выделен, разметка оборачивает
-выделение, иначе вставляются маркеры с выделенным местом для текста.
+The menu with the letter **B** inserts markup: bold, italic, strikethrough,
+heading, bulleted and numbered lists, quote, link, inline and block code, and a
+horizontal rule. If text is selected, the markup wraps the selection; otherwise
+markers are inserted with the cursor placed for the text.
 
-Внешние ссылки из предпросмотра открываются в системном браузере. Поддерживаются
-таблицы, блоки кода, цитаты и чек-листы вида `- [ ]` / `- [x]` (показываются
-как ☐ и ☑).
+External links from the preview open in the system browser. Tables, code
+blocks, quotes and `- [ ]` / `- [x]` checklists are supported (shown as ☐ and
+☑).
 
-Предпросмотр — необязательная часть: без библиотеки `markdown` он показывает
-исходный текст в виде обычного блока, а остальные возможности продолжают
-работать. Подсветка синтаксиса тоже необязательна — без `Pygments` редактор
-работает как обычный текстовый.
+The preview is optional: without the `markdown` library it shows the source
+text in a plain block while everything else keeps working. Syntax highlighting
+is optional too — without `Pygments` the editor works as a plain text editor.
 
-## Где хранятся данные
+## Where data is stored
 
-Все вкладки лежат в одном JSON-файле `notes.json`:
+All tabs live in a single JSON file, `notes.json`:
 
-| ОС | Путь |
+| OS | Path |
 | --- | --- |
-| Linux | `~/.config/andrometaculasters/notes.json` |
-| macOS | `~/Library/Application Support/andrometaculasters/notes.json` |
-| Windows | `%APPDATA%\andrometaculasters\notes.json` |
+| Linux | `~/.config/bufferly/notes.json` |
+| macOS | `~/Library/Application Support/bufferly/notes.json` |
+| Windows | `%APPDATA%\bufferly\notes.json` |
 
-На Linux/macOS файл создаётся с правами `600`, поскольку в буфере могут быть
-секреты. Запись атомарная (временный файл + `os.replace`), при повреждении JSON
-он переименовывается в `notes.corrupt-ГГГГММДД-ЧЧММСС.json` (хранятся последние
-5 копий), приложение показывает предупреждение и стартует с чистого листа.
-Одновременно может работать только один экземпляр — это защищает файл от
-перезаписи двумя окнами. Формат совместим с прежней GTK-версией: старые вкладки
-и настройки загрузятся.
+On the first launch the old `andrometaculasters` configuration folder is
+migrated to `bufferly` automatically, so existing notes and settings are kept.
+If the old instance is still running, the app keeps using the old folder until
+it exits.
 
-## Тесты и CI
+On Linux/macOS the file is created with `600` permissions, since the buffer may
+contain secrets. Writes are atomic (temporary file + `os.replace`); if the JSON
+is corrupted it is renamed to `notes.corrupt-YYYYMMDD-HHMMSS.json` (the last 5
+copies are kept), the app shows a warning and starts fresh. Only one instance
+can run at a time, which protects the file from being overwritten by two
+windows. The format is compatible with the old GTK version, so old tabs and
+settings load correctly.
+
+## Interface language
+
+The interface is translated into English, Russian, Spanish, German, French and
+Simplified Chinese. English is the default. On first launch Bufferly detects
+the language from the system locale and asks whether to keep it; the answer is
+saved in `notes.json` under the `language` key. You can change the language at
+any time in **View → Interface language**; the app offers to restart so the new
+language is applied everywhere.
+
+Translation catalogs live in `i18n.py`. Russian source strings are the keys, so
+a missing translation falls back to English, and then to the original string.
+
+## Support the project
+
+Bufferly is free and open source. If it saves you time, you can support its
+development. GitHub Sponsors, Stripe and PayPal do not work for maintainers in
+Russia, so the available options are listed in [DONATE.md](DONATE.md) —
+Boosty, DonationAlerts, CloudTips, YooMoney, T-Bank and crypto.
+
+The **Help → Support the project** menu item opens the donation page, and
+**Help → Project website** opens the repository.
+
+## Tests and CI
 
 ```bash
 python -m pip install -r requirements-dev.txt
@@ -293,49 +328,49 @@ python -m pytest
 python -m ruff check .
 ```
 
-Тесты запускают Qt в режиме `offscreen` и не трогают настоящую папку
-конфигурации: состояние, поиск, языки, скриншоты, импорт и возврат вкладок
-проверяются на временном каталоге. GitHub Actions прогоняет тесты и линтер на
-каждый пуш и pull request (`.github/workflows/tests.yml`), а сборка бинарников
-дополнительно сверяет `APP_VERSION` с тегом `v*`.
+Tests run Qt in `offscreen` mode and never touch the real configuration folder:
+state, search, languages, screenshots, import and tab restore are checked in a
+temporary directory. GitHub Actions runs the tests and linter on every push and
+pull request (`.github/workflows/tests.yml`), and the binary build additionally
+verifies that `APP_VERSION` matches the `v*` tag.
 
-## Зависимости
+## Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-- **PySide6** — кроссплатформенный интерфейс (Qt 6);
-- **Pygments** — подсветка синтаксиса;
-- **markdown** — предпросмотр Markdown.
+- **PySide6** — cross-platform UI (Qt 6);
+- **Pygments** — syntax highlighting;
+- **markdown** — Markdown preview.
 
-Для сборки бинарников дополнительно нужен **PyInstaller** — его автоматически
-ставят `build.sh` и `build.ps1`.
+Building binaries additionally needs **PyInstaller**; `build.sh` and `build.ps1`
+install it automatically.
 
-На Ubuntu/Debian для Qt может понадобиться:
+On Ubuntu/Debian, Qt may need:
 
 ```bash
 sudo apt install python3-venv libxcb-cursor0 libxkbcommon-x11-0 libegl1
 ```
 
-Если при запуске на Linux появляется ошибка `Could not load the Qt platform
-plugin "xcb"`, установите пакеты выше. На Wayland при проблемах с окном можно
-запустить так:
+If Linux shows `Could not load the Qt platform plugin "xcb"`, install the
+packages above. On Wayland, if the window misbehaves, try:
 
 ```bash
 QT_QPA_PLATFORM=xcb python devops-notepad.py
 ```
 
-## Файлы проекта
+## Project files
 
-- `devops-notepad.py` — приложение;
-- `requirements.txt` — Python-зависимости;
-- `requirements-dev.txt` — pytest и ruff для тестов;
-- `tests/` — автотесты основной логики;
-- `install.sh` — установка на Linux/macOS;
-- `install.ps1` — установка на Windows;
-- `build.sh`, `build.ps1` — сборка бинарников;
-- `assets/` — иконки и их генератор;
-- `.github/workflows/build.yml` — сборка бинарников в GitHub Actions;
-- `.github/workflows/tests.yml` — тесты и линтер;
-- `devops-notepad.desktop` — ярлык для Linux.
+- `devops-notepad.py` — the application;
+- `i18n.py` — interface translations and locale detection;
+- `requirements.txt` — Python dependencies;
+- `requirements-dev.txt` — pytest and ruff for tests;
+- `tests/` — automated tests for the core logic;
+- `install.sh` — installation on Linux/macOS;
+- `install.ps1` — installation on Windows;
+- `build.sh`, `build.ps1` — binary builds;
+- `assets/` — icons and their generator;
+- `.github/workflows/build.yml` — binary build in GitHub Actions;
+- `.github/workflows/tests.yml` — tests and linter;
+- `devops-notepad.desktop` — Linux desktop entry.

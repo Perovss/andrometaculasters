@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Установка Andrometaculasters в домашний каталог пользователя.
+# Установка Bufferly в домашний каталог пользователя.
 # Поддерживает Linux и macOS. Для Windows используйте install.ps1.
 #
 # Ключи:
@@ -36,10 +36,10 @@ if ! command -v "$PYTHON" >/dev/null 2>&1; then
 fi
 
 if [[ "$OS" == "Darwin" ]]; then
-    DATA_DIR="$HOME/Library/Application Support/andrometaculasters"
+    DATA_DIR="$HOME/Library/Application Support/bufferly"
     BIN_DIR="$HOME/.local/bin"
 else
-    DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/andrometaculasters"
+    DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/bufferly"
     BIN_DIR="$HOME/.local/bin"
 fi
 VENV_DIR="$DATA_DIR/venv"
@@ -69,11 +69,12 @@ if [[ ! -x "$VENV_DIR/bin/python" ]]; then
 fi
 
 install -m 644 "$SOURCE_DIR/devops-notepad.py" "$DATA_DIR/devops-notepad.py"
+install -m 644 "$SOURCE_DIR/i18n.py" "$DATA_DIR/i18n.py"
 mkdir -p "$DATA_DIR/assets"
 install -m 644 "$SOURCE_DIR/assets/icon.png" "$DATA_DIR/assets/icon.png"
 
 # --- запускатор -------------------------------------------------------------
-LAUNCHER="$BIN_DIR/andrometaculasters"
+LAUNCHER="$BIN_DIR/bufferly"
 cat > "$LAUNCHER" <<EOF
 #!/usr/bin/env bash
 exec "$VENV_DIR/bin/python" "$DATA_DIR/devops-notepad.py" "\$@"
@@ -86,28 +87,28 @@ if [[ "$OS" == "Linux" ]]; then
     ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
     mkdir -p "$APPS_DIR" "$ICON_DIR"
     install -m 644 "$SOURCE_DIR/assets/icon.png" \
-        "$ICON_DIR/andrometaculasters.png"
+        "$ICON_DIR/bufferly.png"
     sed "s|^Exec=.*|Exec=$LAUNCHER|" \
-        "$SOURCE_DIR/devops-notepad.desktop" > "$APPS_DIR/devops-notepad.desktop"
-    echo "Ярлык в меню: $APPS_DIR/devops-notepad.desktop"
+        "$SOURCE_DIR/devops-notepad.desktop" > "$APPS_DIR/bufferly.desktop"
+    echo "Ярлык в меню: $APPS_DIR/bufferly.desktop"
 
     DESKTOP_DIR="$HOME/Desktop"
     if [[ -d "$DESKTOP_DIR" ]]; then
-        cp "$APPS_DIR/devops-notepad.desktop" "$DESKTOP_DIR/devops-notepad.desktop"
-        chmod +x "$DESKTOP_DIR/devops-notepad.desktop"
-        echo "Ярлык на рабочем столе: $DESKTOP_DIR/devops-notepad.desktop"
+        cp "$APPS_DIR/bufferly.desktop" "$DESKTOP_DIR/bufferly.desktop"
+        chmod +x "$DESKTOP_DIR/bufferly.desktop"
+        echo "Ярлык на рабочем столе: $DESKTOP_DIR/bufferly.desktop"
     fi
 
     if [[ "$AUTOSTART" -eq 1 ]]; then
         mkdir -p "$AUTOSTART_DIR"
         sed "s|^Exec=.*|Exec=$LAUNCHER|" \
-            "$SOURCE_DIR/devops-notepad.desktop" > "$AUTOSTART_DIR/devops-notepad.desktop"
-        echo "Автозапуск: $AUTOSTART_DIR/devops-notepad.desktop"
+            "$SOURCE_DIR/devops-notepad.desktop" > "$AUTOSTART_DIR/bufferly.desktop"
+        echo "Автозапуск: $AUTOSTART_DIR/bufferly.desktop"
     fi
 
     if [[ "$HOTKEY" -eq 1 ]]; then
         if command -v gsettings >/dev/null 2>&1; then
-            KEY_PATH="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/andrometaculasters/"
+            KEY_PATH="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/bufferly/"
             CURRENT="$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings 2>/dev/null || echo '@as []')"
             if [[ "$CURRENT" != *"$KEY_PATH"* ]]; then
                 if [[ "$CURRENT" == "@as []" || "$CURRENT" == "[]" ]]; then
@@ -119,10 +120,10 @@ if [[ "$OS" == "Linux" ]]; then
                     custom-keybindings "$NEW"
             fi
             SCHEMA="org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$KEY_PATH"
-            gsettings set "$SCHEMA" name 'Andrometaculasters'
+            gsettings set "$SCHEMA" name 'Bufferly'
             gsettings set "$SCHEMA" command "$LAUNCHER"
             gsettings set "$SCHEMA" binding '<Control><Alt>n'
-            echo "Горячая клавиша установлена: Ctrl+Alt+N → запуск Andrometaculasters"
+            echo "Горячая клавиша установлена: Ctrl+Alt+N → запуск Bufferly"
         else
             echo "gsettings не найден — горячую клавишу нужно назначить вручную." >&2
         fi
@@ -136,14 +137,14 @@ fi
 
 # --- macOS: .app-обёртка и автозапуск ---------------------------------------
 if [[ "$OS" == "Darwin" ]]; then
-    APP_BUNDLE="$HOME/Applications/Andrometaculasters.app"
+    APP_BUNDLE="$HOME/Applications/Bufferly.app"
     APP_RESOURCES="$APP_BUNDLE/Contents/Resources"
     mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_RESOURCES"
     if [[ -f "$SOURCE_DIR/assets/icon.icns" ]]; then
         cp "$SOURCE_DIR/assets/icon.icns" \
-            "$APP_RESOURCES/Andrometaculasters.icns"
+            "$APP_RESOURCES/Bufferly.icns"
     elif command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
-        ICONSET="$(mktemp -d)/Andrometaculasters.iconset"
+        ICONSET="$(mktemp -d)/Bufferly.iconset"
         mkdir -p "$ICONSET"
         for size in 16 32 128 256 512; do
             sips -z "$size" "$size" "$SOURCE_DIR/assets/icon.png" \
@@ -152,27 +153,27 @@ if [[ "$OS" == "Darwin" ]]; then
                 --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
         done
         iconutil -c icns "$ICONSET" \
-            -o "$APP_RESOURCES/Andrometaculasters.icns"
+            -o "$APP_RESOURCES/Bufferly.icns"
         rm -rf "$(dirname "$ICONSET")"
     fi
-    cat > "$APP_BUNDLE/Contents/MacOS/Andrometaculasters" <<EOF
+    cat > "$APP_BUNDLE/Contents/MacOS/Bufferly" <<EOF
 #!/usr/bin/env bash
 exec "$VENV_DIR/bin/python" "$DATA_DIR/devops-notepad.py" "\$@"
 EOF
-    chmod +x "$APP_BUNDLE/Contents/MacOS/Andrometaculasters"
+    chmod +x "$APP_BUNDLE/Contents/MacOS/Bufferly"
     cat > "$APP_BUNDLE/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>Andrometaculasters</string>
-    <key>CFBundleDisplayName</key><string>Andrometaculasters</string>
-    <key>CFBundleIdentifier</key><string>com.andrometaculasters.app</string>
+    <key>CFBundleName</key><string>Bufferly</string>
+    <key>CFBundleDisplayName</key><string>Bufferly</string>
+    <key>CFBundleIdentifier</key><string>com.bufferly.app</string>
     <key>CFBundleVersion</key><string>2.0.0</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleExecutable</key><string>Andrometaculasters</string>
-    <key>CFBundleIconFile</key><string>Andrometaculasters</string>
+    <key>CFBundleExecutable</key><string>Bufferly</string>
+    <key>CFBundleIconFile</key><string>Bufferly</string>
 </dict>
 </plist>
 EOF
@@ -181,13 +182,13 @@ EOF
     if [[ "$AUTOSTART" -eq 1 ]]; then
         AGENT_DIR="$HOME/Library/LaunchAgents"
         mkdir -p "$AGENT_DIR"
-        cat > "$AGENT_DIR/com.andrometaculasters.app.plist" <<EOF
+        cat > "$AGENT_DIR/com.bufferly.app.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>Label</key><string>com.andrometaculasters.app</string>
+    <key>Label</key><string>com.bufferly.app</string>
     <key>ProgramArguments</key>
     <array>
         <string>$VENV_DIR/bin/python</string>
@@ -197,7 +198,7 @@ EOF
 </dict>
 </plist>
 EOF
-        echo "Автозапуск: $AGENT_DIR/com.andrometaculasters.app.plist"
+        echo "Автозапуск: $AGENT_DIR/com.bufferly.app.plist"
     fi
 
     if [[ "$HOTKEY" -eq 1 ]]; then
